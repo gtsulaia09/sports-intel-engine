@@ -131,7 +131,7 @@ export class RollingPool {
   constructor(
     readonly nModels: number,
     readonly nClasses: number,
-    readonly opts: { windowDays: number; minRows: number; l2?: number; prior?: number[]; ref?: number },
+    readonly opts: { windowDays: number; minRows: number; l2?: number; prior?: number[]; ref?: number; maxRows?: number },
   ) {
     this.pool = opts.prior
       ? { weights: [...opts.prior], bias: new Array<number>(nClasses).fill(0), n: 0 }
@@ -145,8 +145,14 @@ export class RollingPool {
   refit(today: number): void {
     const from = today - this.opts.windowDays;
     this.rows = this.rows.filter((r) => r.day >= from);
-    const usable = this.rows.filter((r) => r.day < today);
+    let usable = this.rows.filter((r) => r.day < today);
     if (usable.length < this.opts.minRows) return;
+    const max = this.opts.maxRows ?? Infinity;
+    if (usable.length > max) {
+      // Even stride over the window keeps the fit representative while bounding its cost.
+      const stride = usable.length / max;
+      usable = Array.from({ length: max }, (_, k) => usable[Math.floor(k * stride)]);
+    }
     this.pool = fitPool(usable, this.nModels, this.nClasses, { l2: this.opts.l2, prior: this.opts.prior, ref: this.opts.ref });
   }
 

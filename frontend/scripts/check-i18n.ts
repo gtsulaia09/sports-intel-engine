@@ -19,15 +19,19 @@ for (const r of reports) {
 for (const s of ["hard", "clay", "grass"]) required.add(`surface.${s}`);
 try {
   const markets = data("artifacts/markets.json") as {
-    markets: Array<{ family: string; outcomes: string[] }>;
+    ladderDefs: Array<{ stat: string; side: string }>;
+    singleDefs: Array<{ id: string; group: string; outcomes: string[] }>;
     unavailable: string[];
     sources: Record<string, unknown>;
   };
-  for (const m of markets.markets) {
-    required.add(`market.${m.family}`).add(`family.${m.family}`);
-    for (const o of m.outcomes) required.add(`mo.${o}`);
+  for (const l of markets.ladderDefs) required.add(`stat.${l.stat}`).add(`ladder.${l.side === "home" || l.side === "away" ? "team" : l.side}`);
+  for (const s of markets.singleDefs) {
+    required.add(`group.${s.group}`);
+    required.add(/\.h3@/.test(s.id) ? (s.id.startsWith("goals") ? "single.h3" : "single.corners.h3") : `single.${s.id}`);
+    for (const o of s.outcomes) required.add(`mo.${o}`);
   }
-  for (const f of [...markets.unavailable, ...Object.keys(markets.sources)]) required.add(`family.${f}`);
+  for (const g of Object.keys(markets.sources)) required.add(`group.${g}`);
+  for (const u of markets.unavailable) required.add(`unavailable.${u}`);
 } catch {
   /* markets.json is optional until the pipeline has produced it */
 }
