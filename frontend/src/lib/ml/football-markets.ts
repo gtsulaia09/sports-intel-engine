@@ -857,8 +857,9 @@ export function walkForwardMarkets(
       };
       const comp = components(state, input);
       if (opts.modelOnly) {
-        for (const stat of STAT_KEYS) {
-          const l = LADDERS.find((x) => x.id === `${stat}.total`) as LadderDef;
+        // Score every ladder of each statistic (total, both teams, handicap): the team split matters as much as the total.
+        for (const l of LADDERS) {
+          if (isGoalLadder(l)) continue;
           const model = comp.ladders[l.id];
           const value = ladderValue(m, l);
           if (!model || value === null) continue;
@@ -1071,8 +1072,8 @@ export function buildMarketReports(wf: MarketsWalkForward, testStart: string, ti
 }
 
 /**
- * Picks decay and ridge strength for each count statistic by validation log loss of its total ladder,
- * using only matches before `testStart`.
+ * Picks decay and ridge strength for each count statistic by validation log loss averaged over its total,
+ * home, away and handicap ladders, using only matches before `testStart`.
  */
 export function tuneStatConfig(matches: FbMatch[], validationStart: string, testStart: string): Record<StatKey, StatConfig> {
   // Goal markets are skipped while tuning (no goal rates, no odds), which keeps each run fast.
@@ -1086,7 +1087,10 @@ export function tuneStatConfig(matches: FbMatch[], validationStart: string, test
     const statConfig = Object.fromEntries(STAT_KEYS.map((k) => [k, cfg])) as Record<StatKey, StatConfig>;
     const wf = walkForwardMarkets(train, goals, { predictFrom: validationStart, testStart: validationStart, statConfig, modelOnly: true });
     const loss = {} as Record<StatKey, number>;
-    for (const stat of STAT_KEYS) loss[stat] = (wf.ladders.get(`${stat}.total`) as LadderEval).all.summary().logLoss;
+    for (const stat of STAT_KEYS) {
+      const parts = LADDERS.filter((l) => l.stat === stat).map((l) => (wf.ladders.get(l.id) as LadderEval).all.summary().logLoss);
+      loss[stat] = parts.reduce((a, b) => a + b, 0) / Math.max(1, parts.length);
+    }
     results.set(`${cfg.xi}|${cfg.reg}`, loss);
   }
   for (const stat of STAT_KEYS) {
