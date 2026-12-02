@@ -23,6 +23,9 @@ export const en = {
   "shell.updateFailed": "Update failed",
   "shell.updateHint": "Download the latest results and rebuild the forecasts.",
   "shell.updateReloadHint": "Reload the latest published data.",
+  "shell.updateGithubQueued": "Refresh workflow queued on GitHub Actions (~6 min). The site will redeploy automatically with fresh data.",
+  "shell.updateViewRun": "Open GitHub Actions",
+  "shell.updateDismiss": "Dismiss",
   "shell.noData": "No data yet — run the data pipeline",
   "shell.standard.title": "No-leakage standard",
   "shell.standard.body":

@@ -25,6 +25,9 @@ export const ru: Record<MessageKey, string> = {
   "shell.updateFailed": "Не удалось обновить",
   "shell.updateHint": "Загрузить свежие результаты и пересчитать прогнозы.",
   "shell.updateReloadHint": "Показать последние опубликованные данные.",
+  "shell.updateGithubQueued": "Обновление поставлено в очередь в GitHub Actions (~6 мин). Сайт автоматически обновится после завершения.",
+  "shell.updateViewRun": "Открыть GitHub Actions",
+  "shell.updateDismiss": "Закрыть",
   "shell.noData": "Данных пока нет — запустите конвейер данных",
   "shell.standard.title": "Без утечки данных",
   "shell.standard.body":

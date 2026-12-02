@@ -3,8 +3,8 @@ import { refreshStatus, requestRefresh } from "@/lib/data/refresh-job";
 export const runtime = "nodejs";
 export const dynamic = "force-dynamic";
 
-export function GET() {
-  return Response.json(refreshStatus());
+export async function GET() {
+  return Response.json(await refreshStatus());
 }
 
 export async function POST(request: Request) {

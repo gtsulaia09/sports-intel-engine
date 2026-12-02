@@ -79,7 +79,9 @@ npm run audit:accuracy # before/after accuracy table on a frozen data snapshot
 
 ### Deploy
 
-Import the repository on Vercel with **Root Directory** set to `frontend`. No environment variables are needed. Data updates arrive as commits from the scheduled workflow.
+Import the repository on Vercel with **Root Directory** set to `frontend`. Data updates arrive as commits from the scheduled workflow every six hours.
+
+To enable the header **Update** button on Vercel to trigger an on-demand data refresh, add an environment variable `DATA_REFRESH_GITHUB_TOKEN` in Vercel (**Project Settings → Environment Variables**) with a GitHub Fine-Grained Personal Access Token that has **Actions: Read and write** permission on this repository, then redeploy.
 
 ### Troubleshooting
 
@@ -173,7 +175,9 @@ npm run audit:accuracy # სიზუსტის ცხრილი „მა�
 
 ### განთავსება
 
-Vercel-ზე დააიმპორტეთ რეპოზიტორია და **Root Directory** მიუთითეთ `frontend`. გარემოს ცვლადები საჭირო არ არის. მონაცემების განახლებები რეპოზიტორიაში ავტომატური commit-ებით ხვდება.
+Vercel-ზე დააიმპორტეთ რეპოზიტორია და **Root Directory** მიუთითეთ `frontend`. მონაცემების განახლებები რეპოზიტორიაში ავტომატური commit-ებით ხვდება ყოველ 6 საათში.
+
+იმისთვის, რომ Vercel-ზე ზედა პანელის **Update** ღილაკმა მონაცემების განახლება მოთხოვნით გაუშვას, Vercel-ის გარემოს ცვლადებში (**Project Settings → Environment Variables**) დაამატეთ `DATA_REFRESH_GITHUB_TOKEN` — GitHub Fine-Grained Personal Access Token, რომელსაც ამ რეპოზიტორიაზე აქვს **Actions: Read and write** უფლება, შემდეგ კი ხელახლა დადეპლოით.
 
 ### ხშირი პრობლემა
 
