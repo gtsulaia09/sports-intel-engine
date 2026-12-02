@@ -1,72 +1,32 @@
 import type { Metadata } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
-import { headers } from "next/headers";
-import { AppShell, type ViewerDisplay } from "@/components/AppShell";
-import { getViewerFromHeaders } from "@/lib/auth";
-import { isUsingRemotePostgres } from "@/lib/db";
-import { getProviderStatusList } from "@/lib/providers";
+import { Geist_Mono, Inter } from "next/font/google";
+import { AppShell } from "@/components/AppShell";
+import { getMeta } from "@/lib/data/store";
+import { I18nProvider } from "@/lib/i18n/client";
+import { formatDateTime } from "@/lib/i18n/format";
+import { getI18n } from "@/lib/i18n/server";
 import "./globals.css";
 
-export const dynamic = "force-dynamic";
+const inter = Inter({ variable: "--font-inter", subsets: ["latin", "cyrillic"] });
+const mono = Geist_Mono({ variable: "--font-mono", subsets: ["latin"] });
 
-const geistSans = Geist({
-  variable: "--font-geist-sans",
-  subsets: ["latin"],
-});
+export async function generateMetadata(): Promise<Metadata> {
+  const { t } = await getI18n();
+  return { title: t("app.name"), description: t("app.description") };
+}
 
-const geistMono = Geist_Mono({
-  variable: "--font-geist-mono",
-  subsets: ["latin"],
-});
-
-export const metadata: Metadata = {
-  title: "Sports Intelligence Platform",
-  description:
-    "Calibrated multi-sport forecasting, pre-kickoff SHA-256 immutable ledger, and market efficiency analytics.",
-};
-
-export default async function RootLayout({
-  children,
-}: Readonly<{
-  children: React.ReactNode;
-}>) {
-  const hdrs = await headers();
-  const identity = await getViewerFromHeaders(hdrs);
-  const providersLiveCount = getProviderStatusList().filter(
-    (p) => p.mode === "live_keyed",
-  ).length;
-
-  const viewer: ViewerDisplay = identity.verified
-    ? {
-        verified: true,
-        name: identity.name,
-        email: identity.email,
-        roleLabel:
-          identity.appVisibility === "team"
-            ? `Team ${identity.teamRole}`
-            : identity.kind === "key"
-              ? "API Key"
-              : "Owner",
-        simulated: identity.simulated,
-      }
-    : {
-        verified: false,
-        name: "",
-        email: "",
-        roleLabel: "Guest",
-        simulated: false,
-      };
-
+export default async function RootLayout({ children }: Readonly<{ children: React.ReactNode }>) {
+  const { locale, t } = await getI18n();
+  const meta = getMeta();
+  const updatedLabel = meta.generatedAt
+    ? t("shell.updated", { time: `${formatDateTime(meta.generatedAt, locale)} UTC` })
+    : t("shell.noData");
   return (
-    <html lang="en" className="dark">
-      <body className={`${geistSans.variable} ${geistMono.variable} antialiased bg-slate-950 text-slate-100`}>
-        <AppShell
-          viewer={viewer}
-          providersLiveCount={providersLiveCount}
-          databaseMode={isUsingRemotePostgres() ? "postgres" : "pglite_local_fallback"}
-        >
-          {children}
-        </AppShell>
+    <html lang={locale} className="dark">
+      <body className={`${inter.variable} ${mono.variable} bg-slate-950 antialiased text-slate-100`}>
+        <I18nProvider locale={locale}>
+          <AppShell updatedLabel={updatedLabel}>{children}</AppShell>
+        </I18nProvider>
       </body>
     </html>
   );

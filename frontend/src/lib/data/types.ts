@@ -54,8 +54,8 @@ export interface ReliabilityBin {
   lo: number;
   hi: number;
   n: number;
-  meanPred: number;
-  observed: number;
+  meanPredicted: number;
+  observedFrequency: number;
 }
 
 export interface ModelMetrics {

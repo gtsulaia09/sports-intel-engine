@@ -1,19 +1,17 @@
-import { NextResponse } from "next/server";
-import { isUsingRemotePostgres } from "@/lib/db";
-import { getProviderStatusList } from "@/lib/providers";
+import { getEvents, getLedger, getMeta } from "@/lib/data/store";
+import { verifyLedger } from "@/lib/data/ledger-verify";
 
 export const dynamic = "force-dynamic";
 
-export async function GET() {
-  const providers = getProviderStatusList();
-  return NextResponse.json(
-    {
-      status: "ok",
-      databaseMode: isUsingRemotePostgres() ? "postgres" : "pglite_local_fallback",
-      providersLiveCount: providers.filter((p) => p.mode === "live_keyed").length,
-      providersTotalCount: providers.length,
-      timestampUtc: new Date().toISOString(),
-    },
-    { headers: { "cache-control": "no-store" } },
-  );
+export function GET() {
+  const meta = getMeta();
+  const ledger = getLedger();
+  return Response.json({
+    status: "ok",
+    dataGeneratedAt: meta.generatedAt || null,
+    events: getEvents().length,
+    ledgerEntries: ledger.length,
+    ledgerChainValid: verifyLedger(ledger).ok,
+    sources: meta.sources.map((s) => ({ id: s.id, rows: s.rows, lastDate: s.lastDate, fetchedAt: s.fetchedAt })),
+  });
 }

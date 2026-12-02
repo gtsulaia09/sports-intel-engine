@@ -1,30 +1,26 @@
-# Data Sources, Provider Adapters & Quality Gates
+# Data sources
 
-## 1. Free-First Provider Strategy (Zero-Secret Local & Demo Capability)
+Every source is free and needs no API key. Nothing is generated or simulated: if a source is unreachable, the pipeline fails rather than inventing rows.
 
-Every ingestion adapter lives behind a typed `DataProvider` interface in `backend/app/data_providers/` using async `httpx` + `tenacity` exponential backoff, rate limiting, and explicit provenance logging.
+| Source | Sport | Used for | Notes |
+| --- | --- | --- | --- |
+| football-data.co.uk season CSVs and `fixtures.csv` | Football, 13 leagues (E0, SP1, D1, I1, F1, E1, SP2, D2, I2, F2, N1, P1, B1) | Results, closing and opening odds, upcoming fixtures | Pinnacle or average closing odds are the benchmark. The fixtures feed covers about a week. |
+| ESPN public team schedule API | NBA, 2019 to now | Results and upcoming games | Per-team schedule endpoints, regular season and playoffs. |
+| EuroLeague official API v2 | EuroLeague and EuroCup, 2018 to now | Results and upcoming games | |
+| ESPN public tennis scoreboard | ATP and WTA singles, 2021 to now | Results and upcoming matches | Qualifying excluded. Coverage includes lower-tier events and is uneven. |
 
-| Sport | Primary Free / Public Sources | Optional Keyed Enrichment | License / Usage Notes |
-|---|---|---|---|
-| **Football / Soccer** | `football-data.co.uk` (CSVs w/ results + Pinnacle open/close `PSH/D/A`, `PSCH/D/A`), `ClubElo` API, `OpenLigaDB` / public fixture feeds | `API-Football` (`FOOTBALL_API_KEY`), `The Odds API` (`ODDS_API_KEY`), `Understat` xG | Free CSVs power complete backtests without paid keys |
-| **NBA** | `nba_api` (NBA Stats endpoints), official NBA Injury Report PDFs (`ak-static.cms.nba.com`), ESPN public scoreboard JSON | `The Odds API` (`ODDS_API_KEY`), `BallDontLie` | Injury PDFs archived with exact UTC fetch timestamp for `T-60` freezes |
-| **EuroLeague** | `euroleague-api` Python package + official EuroLeague Live XML/JSON feeds | `The Odds API` (`ODDS_API_KEY`) | Official box scores, schedules, and standings |
-| **Tennis (ATP & WTA)** | Jeff Sackmann `tennis_atp` & `tennis_wta` GitHub datasets + `tennis-data.co.uk` historical match odds | Live tour schedule / `The Odds API` (`ODDS_API_KEY`) | **Important:** Sackmann data is `CC BY-NC-SA 4.0` (attribute clearly; non-commercial terms apply to bundled raw data) |
+## Known gaps
 
----
+- No free historical odds exist for NBA, EuroLeague or tennis, so those models are compared with a base-rate baseline only.
+- No free, reliable injury or lineup feed; the event page has a what-if rating panel for manual adjustment.
+- Sources that were checked and are not reachable from the pipeline: Jeff Sackmann tennis data, tennis-data.co.uk, clubelo.com, stats.nba.com.
 
-## 2. Canonical Normalization & Alias Resolution
+## Refreshing
 
-1. **Deterministic Normalization:** Unicode NFKC normalization, lowercase stripping, FC/CF/BC token handling, and surname+initial+date-window matching for tennis (`ardagurkan9` pattern).
-2. **Alias Review Queue (`alias_review_queue`):** Unmatched provider names never silently fail or get guessed with random fallbacks. Unresolved records enter the Admin Alias Queue with top fuzzy candidates for 1-click confirmation.
+```bash
+cd frontend
+npm install
+npm run data:refresh
+```
 
----
-
-## 3. Data Quality Auditor (`DataQualityAuditor`)
-
-Before predictions are marked `healthy`, each competition & event passes automated readiness checks (`0–100` score):
-1. **Freshness Check:** Flags stale fixtures, missing recent results, or missing `T-60` NBA injury snapshots.
-2. **Duplicate & Identity Integrity:** Detects duplicate fixture keys or self-vs-self team/player rows.
-3. **Cross-Source & Score Consistency:** Detects winner-vs-score mismatches, negative/impossible scores, and conflicting scores across providers.
-4. **Temporal Integrity:** Rejects any finished result with `scheduled_start_utc > now_utc` or odds snapshot with `captured_at_utc > scheduled_start_utc` from pre-match training splits.
-5. **Partial Feature Coverage:** Flags incomplete xG or serve-stat availability, triggering Tier 2/3 safety shrinkage automatically rather than imputing bogus constants.
+Downloads are cached in `frontend/.cache/pipeline` (git-ignored). `.github/workflows/refresh-data.yml` runs the same command every six hours and commits `frontend/data`.

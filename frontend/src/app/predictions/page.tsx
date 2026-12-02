@@ -1,22 +1,30 @@
-import { PredictionsFilterClient } from "@/components/PredictionsFilterClient";
-import { getEvents } from "@/lib/queries";
-
-export const dynamic = "force-dynamic";
+import { EventsExplorer, type ExplorerRow } from "@/components/EventsExplorer";
+import { PageTitle } from "@/components/ui";
+import { compName } from "@/lib/data/labels";
+import { getEvents } from "@/lib/data/store";
+import { getI18n } from "@/lib/i18n/server";
 
 export default async function PredictionsPage() {
-  const events = await getEvents();
-
+  const { t } = await getI18n();
+  const events = getEvents();
+  const rows: ExplorerRow[] = events.map((e) => ({
+    id: e.id,
+    sport: e.sport,
+    comp: e.competitionId,
+    start: e.startUtc,
+    home: e.home,
+    away: e.away,
+    status: e.status,
+    probs: e.probs,
+    market: e.market?.probs ?? null,
+    result: e.result ?? null,
+  }));
+  const compLabels = Object.fromEntries([...new Set(events.map((e) => e.competitionId))].map((id) => [id, compName(t, id)]));
   return (
     <div className="space-y-6">
-      <div>
-        <h1 className="text-2xl font-bold tracking-tight text-white">Multi-Sport Predictions Hub</h1>
-        <p className="text-sm text-slate-400">
-          Compare strictly separated <code className="text-sky-300">odds_free</code> vs.{" "}
-          <code className="text-sky-300">market_aware</code> probabilities against Shin &amp; multiplicative de-vigged opening lines.
-        </p>
-      </div>
-
-      <PredictionsFilterClient events={events} />
+      <PageTitle title={t("pred.title")} subtitle={t("pred.subtitle")} />
+      <EventsExplorer rows={rows} compLabels={compLabels} />
+      <p className="text-xs text-slate-500">{t("pred.note")}</p>
     </div>
   );
 }

@@ -1,5 +1,5 @@
 import type { BinFixture, BinMatch } from "../../src/lib/ml/binary";
-import { fetchJson, mapLimit, slug } from "./http";
+import { fetchJson, mapLimit } from "./http";
 
 export interface BasketballSource {
   matches: BinMatch[];
@@ -70,8 +70,8 @@ export async function loadNba(now = new Date()): Promise<BasketballSource> {
     const home = comp.competitors.find((c) => c.homeAway === "home");
     const away = comp.competitors.find((c) => c.homeAway === "away");
     if (!home || !away) continue;
-    teamNames[home.team.id] = home.team.displayName;
-    teamNames[away.team.id] = away.team.displayName;
+    teamNames[`nba-${home.team.id}`] = home.team.displayName;
+    teamNames[`nba-${away.team.id}`] = away.team.displayName;
     const base = {
       id: `nba_${e.id}`,
       date: gameDay(e.date),
@@ -92,7 +92,6 @@ export async function loadNba(now = new Date()): Promise<BasketballSource> {
   }
   matches.sort((a, b) => a.ts.localeCompare(b.ts));
   fixtures.sort((a, b) => a.ts.localeCompare(b.ts));
-  void slug;
   return { matches, fixtures, teamNames, fetchedAt: now.toISOString() };
 }
 

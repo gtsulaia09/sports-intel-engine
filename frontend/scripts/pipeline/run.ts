@@ -1,4 +1,3 @@
-import { createHash } from "node:crypto";
 import { mkdir, readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import {
@@ -33,6 +32,7 @@ import type {
   SourceInfo,
   SportReport,
 } from "../../src/lib/data/types";
+import { ledgerEntryHash, verifyLedger } from "../../src/lib/data/ledger-verify";
 import { loadEuroleague, loadNba, type BasketballSource } from "./basketball-source";
 import { loadFootball } from "./football-source";
 import { loadTennis } from "./tennis-source";
@@ -440,31 +440,8 @@ function runBinary(spec: BinarySpec, tuningFile: TuningFile): SportOutput {
 
 /* -------------------------------------------------------------------- ledger */
 
-function entryHash(e: Omit<LedgerEntry, "hash" | "settlement">): string {
-  const canonical = JSON.stringify({
-    seq: e.seq,
-    eventId: e.eventId,
-    startUtc: e.startUtc,
-    lockedAtUtc: e.lockedAtUtc,
-    model: e.model,
-    probs: e.probs,
-    marketProbs: e.marketProbs,
-    prevHash: e.prevHash,
-  });
-  return createHash("sha256").update(canonical).digest("hex");
-}
-
-export function verifyLedger(entries: LedgerEntry[]): boolean {
-  let prev = "GENESIS";
-  for (const e of entries) {
-    if (e.prevHash !== prev || entryHash(e) !== e.hash) return false;
-    prev = e.hash;
-  }
-  return true;
-}
-
 function updateLedger(entries: LedgerEntry[], outputs: SportOutput[]): { ledger: LedgerEntry[]; added: number; settled: number } {
-  if (!verifyLedger(entries)) throw new Error("ledger hash chain is broken; refusing to modify it");
+  if (!verifyLedger(entries).ok) throw new Error("ledger hash chain is broken; refusing to modify it");
   const ledger = [...entries];
   const known = new Set(ledger.map((e) => e.eventId));
   const lockUntil = NOW.getTime() + LOCK_HORIZON_DAYS * DAY;
@@ -488,7 +465,7 @@ function updateLedger(entries: LedgerEntry[], outputs: SportOutput[]): { ledger:
         marketProbs: ev.market ? ev.market.probs.map((p) => round(p, 5)) : null,
         prevHash: ledger.length > 0 ? ledger[ledger.length - 1].hash : "GENESIS",
       };
-      ledger.push({ ...base, hash: entryHash(base) });
+      ledger.push({ ...base, hash: ledgerEntryHash(base) });
       known.add(ev.id);
       added++;
     }

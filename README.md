@@ -1,29 +1,50 @@
-# Sports Intelligence Platform
+# Sports Intelligence
 
-A multi-sport sports analytics, calibrated probability forecasting, and market-efficiency research platform covering **Football / Soccer**, **NBA**, **EuroLeague**, **ATP Tennis**, and **WTA Tennis**, with an extensible `SportPlugin` architecture.
+Honest, backtested win probabilities for football (13 leagues), NBA, EuroLeague/EuroCup and ATP/WTA tennis. The interface is available in English and Russian, with a language switch in the header.
 
-> **Disclaimer:** This software is an analytical and statistical research platform. It does not guarantee future results or provide financial or wagering advice.
+Everything runs on free public data with no API keys, no database and no paid services.
 
----
+## What it does
 
-## Architecture Overview (Vercel-Native Split)
+- **Dashboard and Predictions**: upcoming matches with model probabilities, filterable by sport and competition.
+- **Event page**: all models side by side, context (ratings, rest, form), and a what-if panel to shift ratings manually.
+- **Model performance**: walk-forward backtests with confidence intervals, calibration charts, per-season and per-competition results. Football is compared with de-vigged Pinnacle closing odds; other sports with a base-rate baseline.
+- **Ratings**: current Elo tables.
+- **Forward ledger**: upcoming forecasts are locked into a hash-chained, append-only log before kick-off and settled afterwards.
+- **Data and method**: sources, method and known limits.
 
-- **Web Frontend (`frontend/`):** Next.js 15, TypeScript, Tailwind CSS, shadcn/ui, and Recharts deployed on **Vercel**.
-- **Backend API (`backend/`):** Python 3.12 FastAPI deployed as **Vercel Serverless Functions** (`/api/*` via `vercel.json`), backed by Managed PostgreSQL (Neon/Supabase) and Upstash Redis.
-- **Heavy ML & Backtest Worker (`ml/`):** Offline/scheduled Python pipelines (`XGBoost`, `LightGBM`, `CatBoost`, `PyMC`, walk-forward backtests, MLflow registration) executed via GitHub Actions or Docker worker, persisting compact models, evaluations, and SHA-256 locked pre-kickoff predictions to PostgreSQL.
+The football models beat the base-rate baseline but still lose to the closing market. The app reports that plainly; it is a research tool, not betting advice.
 
-## Documentation
+## Run locally
 
-- [`docs/REPOSITORY_ANALYSIS.md`](docs/REPOSITORY_ANALYSIS.md) — Empirical research across all 13 reference repositories.
-- [`docs/INTEGRATION_MATRIX.md`](docs/INTEGRATION_MATRIX.md) — Adopt / Improve / Rewrite / Reject decisions per module and algorithm.
-- [`docs/ARCHITECTURE.md`](docs/ARCHITECTURE.md) — System boundaries, Vercel serverless split, and pre-kickoff freeze workflow.
-- [`docs/DATABASE_DESIGN.md`](docs/DATABASE_DESIGN.md) — PostgreSQL schema, canonical identity resolution, and immutable triggers.
-- [`docs/MODEL_METHODOLOGY.md`](docs/MODEL_METHODOLOGY.md) — Sport-specific baselines, `T-60` NBA injury layer, EuroLeague linear models, ATP/WTA surface Elo & symmetric inference.
-- [`docs/DATA_SOURCES.md`](docs/DATA_SOURCES.md) — Free-first data providers, optional keyed APIs, and `DataQualityAuditor` rules.
-- [`docs/EVALUATION_PROTOCOL.md`](docs/EVALUATION_PROTOCOL.md) — Walk-forward validation, Shin/3-way de-vig, Pinnacle CLV, encompassing regressions, and positive controls.
-- [`docs/SECURITY_ARCHITECTURE.md`](docs/SECURITY_ARCHITECTURE.md) — Argon2id/HttpOnly auth, RBAC, rate limits, cron verification, and secret hygiene.
+```bash
+cd frontend
+npm install
+npm run dev -- -p 4287
+```
 
-## Environment Setup
+Open http://localhost:4287. Forecasts are read from the JSON artifacts in `frontend/data/`, which are committed.
 
-1. Copy `.env.example` to `.env` and fill in database, Redis, and secret keys (optional provider keys default to free public sources/local fallback when omitted).
-2. Configure the same environment variables in **Vercel Project Settings** for backend & frontend deployment.
+## Refresh the data
+
+```bash
+cd frontend
+npm run data:refresh   # download, backtest, predict, extend the ledger
+npm run data:retune    # also re-tune hyperparameters (slower)
+npm run typecheck && npm run lint && npm run check:i18n
+```
+
+`.github/workflows/refresh-data.yml` does the refresh every six hours and commits the result.
+
+## Deploy
+
+Import the repository on Vercel with **Root Directory** set to `frontend`. No environment variables are needed. Data updates arrive as commits from the scheduled workflow.
+
+## Layout
+
+- `frontend/src/app`: pages and `/api/v1/health`, `/api/v1/predictions`.
+- `frontend/src/lib/ml`: Elo, Dixon-Coles, logistic, metrics, de-vigging.
+- `frontend/src/lib/i18n`: English and Russian messages, formatters, switcher support.
+- `frontend/scripts/pipeline`: free-source loaders and the artifact runner.
+- `frontend/data`: tuning, ledger and generated artifacts.
+- `docs`: data sources, evaluation protocol, methodology.

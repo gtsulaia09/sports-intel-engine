@@ -1,19 +1,9 @@
-# Evaluation Protocol & Market Efficiency Standards
+# Evaluation protocol
 
-## 1. Walk-Forward Validation Rules
-- **Chronological Ordering Only:** Random k-fold CV is strictly forbidden for match outcomes. All training uses expanding or rolling chronological windows ordered by `scheduled_start_utc`.
-- **Leakage CI Gate (`tests/test_leakage.py`):** Every sport's feature builder must pass mutation tests that scramble future match outcomes, post-match box scores/xG/serve stats, and closing odds, asserting bit-for-bit identical pre-match features.
-
-## 2. Primary Statistical Metrics
-- **Log Loss (Cross-Entropy):** Primary proper scoring rule for binary & multi-class probability accuracy.
-- **Brier Score:** Mean squared probability error across outcomes.
-- **Ranked Probability Score (RPS):** Required for ordinal multi-outcome football (`1X2`) evaluation.
-- **Expected Calibration Error (ECE) & Reliability Curves:** Reported both **overall** and **selection-conditional** (computed specifically on predictions flagged with positive apparent edge `+EV` to catch longshot miscalibration per `JanoTheDev`).
-- **MAE / RMSE:** Secondary continuous metrics for NBA/EuroLeague totals and spreads.
-
-## 3. Market Benchmarking & De-Vigging
-- **2-Way De-Vig (NBA, EuroLeague, ATP, WTA):** **Shin bisection solver** stripping bookmaker overround while respecting favorite-longshot bias.
-- **3-Way De-Vig (Football `1X2`):** Multiplicative & power-method de-vig against Pinnacle opening (`PSH/D/A`) and closing (`PSCH/D/A`) odds.
-- **Closing Line Value (CLV):** Tracked explicitly as `p_implied_close_devig - p_implied_at_lock` and market price drift, reported alongside **encompassing regression** (`outcome ~ b_close * logit(p_close) + b_model * logit(p_model)`).
-- **Positive Control Test:** CI runs an automated sanity check feeding de-vigged closing probabilities against opening odds, verifying the backtester detects positive ROI/CLV when true edge exists (`Arjeytayor` methodology).
-- **Statistical Significance:** Every performance delta reports **2,000-resample paired bootstrap 95% confidence intervals** (`[low, high]`). Simulated ROI is always secondary and clearly labeled as a diagnostic simulation, never financial advice.
+1. **Chronological walk-forward.** Matches are processed in date order. A prediction for a match uses only matches played before it.
+2. **Tuning on older data only.** Hyperparameters are chosen by coordinate descent on a validation window that ends before the test window starts. Chosen values are stored in `frontend/data/tuning.json`.
+3. **Untouched test windows.** Football from 2023-08-01, NBA and EuroLeague from 2023-10-01, tennis from 2024-01-01.
+4. **Metrics.** Log loss, Brier score, ranked probability score (football), accuracy, expected calibration error and reliability bins.
+5. **Uncertainty.** Paired bootstrap confidence intervals on the difference in log loss against the baseline and, for football, against the de-vigged closing market (Shin method). A model is only called better or worse when the interval excludes zero.
+6. **Flat-stake ROI.** Reported for football at edge thresholds of 0.02, 0.05 and 0.10 against closing odds. It is a diagnostic, not a recommendation.
+7. **Forward ledger.** Upcoming events starting within seven days are locked into an append-only, SHA-256 hash-chained ledger (`frontend/data/ledger.json`) before kick-off. Settlement adds log loss, Brier score and closing-line value later. `verifyLedger` checks the chain and that every entry was locked before the start time.
