@@ -9,6 +9,7 @@ import type { MessageKey } from "@/lib/i18n/messages/en";
 import { cn } from "@/lib/utils";
 import { Badge } from "./ui";
 import { LanguageSwitcher } from "./LanguageSwitcher";
+import { UpdateButton } from "./UpdateButton";
 
 const NAV: Array<{ href: string; key: MessageKey; icon: React.ComponentType<{ className?: string }> }> = [
   { href: "/", key: "nav.dashboard", icon: Activity },
@@ -71,10 +72,13 @@ export function AppShell({ updatedLabel, children }: { updatedLabel: string; chi
             </Link>
           </div>
           <div className="flex items-center gap-2">
-            <Badge variant="success" className="hidden md:inline-flex">
-              <Database className="h-3 w-3" />
-              {updatedLabel}
-            </Badge>
+            <div className="flex items-center gap-1.5">
+              <Badge variant="success" className="hidden md:inline-flex">
+                <Database className="h-3 w-3" />
+                {updatedLabel}
+              </Badge>
+              <UpdateButton />
+            </div>
             <LanguageSwitcher />
           </div>
         </div>
