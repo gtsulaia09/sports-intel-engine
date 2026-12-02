@@ -30,3 +30,7 @@ tmp/
 
 # Pipeline cache
 frontend/.cache/
+
+# Local Claude Code files (preview config, drafts)
+.claude/launch.json
+.claude/pr/
