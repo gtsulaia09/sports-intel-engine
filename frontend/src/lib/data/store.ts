@@ -1,6 +1,6 @@
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import type { EventRecord, LedgerEntry, MetaFile, RatingRow, SportReport } from "./types";
+import type { EventRecord, LedgerEntry, MarketsFile, MetaFile, RatingRow, SportReport } from "./types";
 
 const DATA_DIR = path.join(process.cwd(), "data");
 
@@ -40,4 +40,8 @@ export function getMeta(): MetaFile {
 
 export function getLedger(): LedgerEntry[] {
   return load<LedgerEntry[]>("ledger.json", []);
+}
+
+export function getMarkets(): MarketsFile | null {
+  return load<MarketsFile | null>("artifacts/markets.json", null);
 }

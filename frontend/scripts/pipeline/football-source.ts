@@ -1,4 +1,4 @@
-import { FB_LEAGUES, type FbFixture, type FbMatch } from "../../src/lib/ml/football";
+import { FB_LEAGUES, type FbFixture, type FbMatch, type FbStats } from "../../src/lib/ml/football";
 import { fetchText, mapLimit, parseCsv, slug } from "./http";
 
 export const FOOTBALL_LEAGUES = Object.keys(FB_LEAGUES).map((code) => ({ code, tier: FB_LEAGUES[code].tier }));
@@ -50,6 +50,37 @@ const PRE_SETS = [
   ["PSH", "PSD", "PSA"],
 ];
 
+/** Over/under 2.5 goals: pre-match average (2018/19 files use the Betbrain average) and closing average. */
+const OU_PRE_SETS = [
+  ["Avg>2.5", "Avg<2.5"],
+  ["BbAv>2.5", "BbAv<2.5"],
+  ["B365>2.5", "B365<2.5"],
+];
+const OU_CLOSE_SETS = [
+  ["AvgC>2.5", "AvgC<2.5"],
+  ["PC>2.5", "PC<2.5"],
+  ["B365C>2.5", "B365C<2.5"],
+];
+
+function pairOf(row: Record<string, string>, h: string, a: string): [number, number] | null {
+  if (row[h] === undefined || row[a] === undefined || row[h] === "" || row[a] === "") return null;
+  const x = Number(row[h]);
+  const y = Number(row[a]);
+  return Number.isFinite(x) && Number.isFinite(y) && x >= 0 && y >= 0 ? [x, y] : null;
+}
+
+/** Real match statistics from the season CSV; null unless every column is present for the row. */
+function statsOf(row: Record<string, string>): FbStats | null {
+  const shots = pairOf(row, "HS", "AS");
+  const shotsOnTarget = pairOf(row, "HST", "AST");
+  const corners = pairOf(row, "HC", "AC");
+  const fouls = pairOf(row, "HF", "AF");
+  const yellows = pairOf(row, "HY", "AY");
+  const reds = pairOf(row, "HR", "AR");
+  if (!shots || !shotsOnTarget || !corners || !fouls || !yellows || !reds) return null;
+  return { shots, shotsOnTarget, corners, fouls, yellows, reds };
+}
+
 export interface FootballSource {
   matches: FbMatch[];
   fixtures: FbFixture[];
@@ -90,6 +121,11 @@ export async function loadFootball(now = new Date()): Promise<FootballSource> {
         ag,
         oddsClose: odds(row, CLOSE_SETS),
         oddsPre: odds(row, PRE_SETS),
+        stats: statsOf(row),
+        ht: pairOf(row, "HTHG", "HTAG"),
+        referee: row.Referee ? row.Referee.trim() : null,
+        ouPre: odds(row, OU_PRE_SETS),
+        ouClose: odds(row, OU_CLOSE_SETS),
       });
     }
   });
@@ -109,6 +145,8 @@ export async function loadFootball(now = new Date()): Promise<FootballSource> {
         home: row.HomeTeam,
         away: row.AwayTeam,
         odds: odds(row, PRE_SETS),
+        ouOdds: odds(row, OU_PRE_SETS),
+        referee: row.Referee ? row.Referee.trim() : null,
       });
     }
   } catch {

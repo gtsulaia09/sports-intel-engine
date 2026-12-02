@@ -2,12 +2,13 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, Lock } from "lucide-react";
 import { LocalTime } from "@/components/LocalTime";
+import { MatchEvents } from "@/components/MatchEvents";
 import { PickBadge } from "@/components/PickBadge";
 import { ProbBar } from "@/components/ProbBar";
 import { WhatIfPanel } from "@/components/WhatIfPanel";
 import { Badge, Card, Hint, PageTitle, Table, td, th, tr } from "@/components/ui";
 import { compName, modelName, outcomeLabels, reportName } from "@/lib/data/labels";
-import { getEvent, getLedger, getReports } from "@/lib/data/store";
+import { getEvent, getLedger, getMarkets, getReports } from "@/lib/data/store";
 import { formatNum, formatOdds, formatPct, formatSigned } from "@/lib/i18n/format";
 import { getI18n } from "@/lib/i18n/server";
 
@@ -161,6 +162,8 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
           )}
         </Card>
       </div>
+
+      {ctx.markets && <MatchEvents markets={ctx.markets} report={getMarkets()} home={event.home} away={event.away} t={t} locale={locale} />}
 
       <Card>
         <h2 className="mb-3 text-base font-semibold text-white">{t("event.models")}</h2>

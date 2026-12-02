@@ -1,4 +1,6 @@
 import type { Translator } from "@/lib/i18n/translate";
+import type { Locale } from "@/lib/i18n/config";
+import { formatNum } from "@/lib/i18n/format";
 import type { MessageKey } from "@/lib/i18n/messages/en";
 import type { EventRecord, SportId } from "./types";
 
@@ -32,4 +34,20 @@ export function outcomeLabels(t: Translator, ev: Pick<EventRecord, "sport">): st
 
 export function sportOfReport(reportId: string): SportId {
   return reportId === "football" ? "football" : reportId === "tennis" ? "tennis" : "basketball";
+}
+
+/** "corners_9.5" -> "Corners over/under 9.5" (decimal separator follows the locale). */
+export function marketName(t: Translator, locale: Locale, id: string): string {
+  const cut = id.lastIndexOf("_");
+  const family = cut > 0 && /\d/.test(id.slice(cut + 1)) ? id.slice(0, cut) : id === "reds_any" ? "reds" : id;
+  const line = cut > 0 && /\d/.test(id.slice(cut + 1)) ? Number(id.slice(cut + 1)) : null;
+  return t(`market.${family}` as MessageKey, line === null ? undefined : { line: formatNum(line, locale, 1) });
+}
+
+export function marketOutcome(t: Translator, key: string): string {
+  return t(`mo.${key}` as MessageKey);
+}
+
+export function familyName(t: Translator, family: string): string {
+  return t(`family.${family}` as MessageKey);
 }

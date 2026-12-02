@@ -1,52 +1,191 @@
 # Sports Intelligence
 
-Honest, backtested win probabilities for football (13 leagues), NBA, EuroLeague/EuroCup and ATP/WTA tennis. The interface is available in English and Russian, with a language switch in the header.
+[English](#english) · [ქართული](#ქართული)
 
-Everything runs on free public data with no API keys, no database and no paid services.
+---
 
-## What it does
+## English
+
+### About
+
+Sports Intelligence gives honest, backtested win probabilities for football (13 leagues), the NBA, EuroLeague/EuroCup and ATP/WTA tennis. The interface is available in English and Russian, with a language switch in the header.
+
+Everything runs on free public data: no API keys, no database and no paid services.
+
+### What it does
 
 - **Dashboard and Predictions**: upcoming matches with model probabilities and a graded pick (strong pick, lean, or toss-up with no pick), filterable by sport, competition and confidence.
+- **Match events (football)**: total goals over/under 1.5, 2.5 and 3.5, both teams to score, half-time/full-time, corners, yellow and red cards, shots, shots on target and fouls, forecast from real match statistics and scored with the same walk-forward backtest. Throw-ins are not forecast because no free source publishes them.
 - **Event page**: all models side by side, context (ratings, rest, form), and a what-if panel to shift ratings manually.
 - **Model performance**: walk-forward backtests with confidence intervals, calibration charts, per-season and per-competition results, and how often each confidence tier was right on the untouched test window. Football is compared with de-vigged average closing odds, the NBA with the de-vigged opening line, EuroLeague and tennis with a base-rate baseline.
 - **Ratings**: current Elo tables.
 - **Forward ledger**: upcoming forecasts are locked into a hash-chained, append-only log before kick-off and settled afterwards.
 - **Data and method**: sources, method and known limits.
 
-Where free odds exist (football, NBA) the published forecast is a calibrated blend of the statistical models and the pre-match odds; it essentially matches the market rather than beating it. The app reports that plainly; it is a research tool, not betting advice. See `docs/ACCURACY_AUDIT.md` for the latest before/after audit.
+Where free odds exist (football, NBA) the published forecast is a calibrated blend of the statistical models and the pre-match odds; it essentially matches the market rather than beating it. The app says so plainly: it is a research tool, not betting advice. See `docs/ACCURACY_AUDIT.md` for the latest before/after audit.
 
-## Run locally
+### Getting started
+
+You need [Node.js](https://nodejs.org) 20 or newer (22 LTS recommended), npm and git.
+
+1. Clone the repository:
+
+   ```bash
+   git clone https://github.com/gtsulaia09/sports-intel-engine.git
+   ```
+
+   ```bash
+   cd sports-intel-engine/frontend
+   ```
+
+2. Install dependencies:
+
+   ```bash
+   npm install
+   ```
+
+3. Start the development server:
+
+   ```bash
+   npm run dev -- -p 4287
+   ```
+
+4. Open http://localhost:4287 in your browser.
+
+Forecasts are read from the JSON artifacts in `frontend/data/`, which are committed, so the app works right away without downloading anything.
+
+To run the production build instead:
 
 ```bash
-cd frontend
-npm install
-npm run dev -- -p 4287
+npm run build
 ```
 
-Open http://localhost:4287. Forecasts are read from the JSON artifacts in `frontend/data/`, which are committed.
+```bash
+npm start -- -p 4287
+```
 
-## Refresh the data
+### Refresh the data and run the checks
+
+Run these from `frontend/`:
 
 ```bash
-cd frontend
 npm run data:refresh   # download, backtest, predict, extend the ledger
-npm run data:retune    # also re-tune hyperparameters (slower)
+npm run data:retune    # same, and re-tune hyper-parameters (slower)
 npm run typecheck && npm run lint && npm run check:i18n && npm test
-npm run audit:accuracy # before/after accuracy table on a frozen snapshot
+npm run audit:accuracy # before/after accuracy table on a frozen data snapshot
 ```
 
-`.github/workflows/refresh-data.yml` does the refresh every six hours and commits the result.
+`.github/workflows/refresh-data.yml` refreshes the data every six hours and commits the result.
 
-## Deploy
+### Deploy
 
 Import the repository on Vercel with **Root Directory** set to `frontend`. No environment variables are needed. Data updates arrive as commits from the scheduled workflow.
 
-## Layout
+### Troubleshooting
+
+If the project lives in an iCloud-synced folder (for example the macOS Desktop), iCloud can create copies such as `cache-life.d 2.ts` inside `frontend/.next`, which makes `npm run typecheck` fail with "Duplicate identifier" errors. Delete `frontend/.next` or keep the project outside synced folders.
+
+### Layout
 
 - `frontend/src/app`: pages and `/api/v1/health`, `/api/v1/predictions`.
-- `frontend/src/lib/ml`: Elo, Dixon-Coles, logistic, calibrated stacking, confidence tiers, metrics, de-vigging.
+- `frontend/src/lib/ml`: Elo, Dixon–Coles, logistic, calibrated stacking, confidence tiers, football event markets, metrics, de-vigging.
 - `frontend/tests`: unit tests, including walk-forward no-leakage checks.
 - `frontend/src/lib/i18n`: English and Russian messages, formatters, switcher support.
 - `frontend/scripts/pipeline`: free-source loaders and the artifact runner.
-- `frontend/data`: tuning, ledger and generated artifacts.
-- `docs`: data sources, evaluation protocol, methodology.
+- `frontend/scripts/audit`: before/after accuracy audit.
+- `frontend/data`: tuning, ledger, stored odds and generated artifacts.
+- `docs`: data sources, evaluation protocol, methodology, accuracy audit.
+
+---
+
+## ქართული
+
+### აღწერა
+
+Sports Intelligence გთავაზობთ გამჭვირვალე, ისტორიულ მონაცემებზე შემოწმებულ მოგების ალბათობებს ფეხბურთისთვის (13 ლიგა), NBA-სთვის, ევროლიგისა და ევროთასისთვის, ასევე ATP/WTA ჩოგბურთისთვის. ინტერფეისი ხელმისაწვდომია ინგლისურ და რუსულ ენებზე (ენის გადამრთველი ზედა პანელშია).
+
+ყველაფერი მუშაობს უფასო საჯარო მონაცემებზე: არ არის საჭირო API გასაღებები, მონაცემთა ბაზა ან ფასიანი სერვისები.
+
+### რას აკეთებს
+
+- **მთავარი გვერდი და პროგნოზები**: მომავალი მატჩები მოდელის ალბათობებით და შეფასებული არჩევანით (ძლიერი არჩევანი, მიდრეკილება ან თანაბარი მატჩი არჩევანის გარეშე); ფილტრი სპორტის, ტურნირისა და სანდოობის მიხედვით.
+- **მატჩის მოვლენები (ფეხბურთი)**: გოლების ტოტალი (მეტი/ნაკლები 1.5, 2.5, 3.5), ორივე გუნდი გაიტანს, ტაიმი/მატჩი, კუთხურები, ყვითელი და წითელი ბარათები, დარტყმები, დარტყმები კარში და წესის დარღვევები. პროგნოზები რეალურ სტატისტიკას ეყრდნობა და იმავე ქრონოლოგიური ბექტესტით მოწმდება. აუტები არ პროგნოზირდება, რადგან მათთვის უფასო წყარო არ არსებობს.
+- **მატჩის გვერდი**: ყველა მოდელი გვერდიგვერდ, კონტექსტი (რეიტინგები, დასვენების დღეები, ფორმა) და „რა მოხდება, თუ“ პანელი რეიტინგების ხელით შესაცვლელად.
+- **მოდელების ხარისხი**: ქრონოლოგიური (walk-forward) ბექტესტები ნდობის ინტერვალებით, კალიბრაციის გრაფიკები, შედეგები სეზონებისა და ტურნირების მიხედვით და ის, თუ რამდენად ხშირად გამართლდა სანდოობის თითოეული დონე ხელშეუხებელ სატესტო პერიოდზე. ფეხბურთი შედარებულია საშუალო დახურვის კოეფიციენტებთან (მარჟის გარეშე), NBA — გახსნის ხაზთან, ევროლიგა და ჩოგბურთი — საბაზისო სიხშირეებთან.
+- **რეიტინგები**: მიმდინარე Elo ცხრილები.
+- **პროგნოზების ჟურნალი**: მომავალი პროგნოზები მატჩის დაწყებამდე ფიქსირდება ჰეშ-ჯაჭვით დაცულ ჟურნალში, რომელშიც მხოლოდ ახალი ჩანაწერების დამატებაა შესაძლებელი; შედეგი მოგვიანებით ემატება.
+- **მონაცემები და მეთოდი**: წყაროები, მეთოდი და ცნობილი შეზღუდვები.
+
+სადაც უფასო კოეფიციენტები არსებობს (ფეხბურთი, NBA), გამოქვეყნებული პროგნოზი სტატისტიკური მოდელებისა და მატჩამდელი კოეფიციენტების კალიბრებული ნაზავია: ის პრაქტიკულად ემთხვევა ბაზარს და არ ამტკიცებს, რომ მას აჯობებს. ეს კვლევითი ინსტრუმენტია და არა ფსონების რჩევა. ბოლო აუდიტი „მანამდე/შემდეგ“ იხილეთ ფაილში `docs/ACCURACY_AUDIT.md`.
+
+### პროექტის გაშვება
+
+საჭიროა [Node.js](https://nodejs.org) 20 ან უფრო ახალი ვერსია (რეკომენდებულია 22 LTS), npm და git.
+
+1. რეპოზიტორიის კლონირება:
+
+   ```bash
+   git clone https://github.com/gtsulaia09/sports-intel-engine.git
+   ```
+
+   ```bash
+   cd sports-intel-engine/frontend
+   ```
+
+2. დამოკიდებულებების დაყენება:
+
+   ```bash
+   npm install
+   ```
+
+3. დეველოპერული სერვერის გაშვება:
+
+   ```bash
+   npm run dev -- -p 4287
+   ```
+
+4. გახსენით ბრაუზერში http://localhost:4287.
+
+პროგნოზები იკითხება `frontend/data/` საქაღალდის JSON ფაილებიდან, რომლებიც უკვე რეპოზიტორიაშია, ამიტომ აპლიკაცია მაშინვე მუშაობს და პირველი გაშვებისთვის მონაცემების ჩამოტვირთვა საჭირო არ არის.
+
+პროდაქშენ ვერსიის გასაშვებად:
+
+```bash
+npm run build
+```
+
+```bash
+npm start -- -p 4287
+```
+
+### მონაცემების განახლება და შემოწმება
+
+გაუშვით `frontend/` საქაღალდიდან:
+
+```bash
+npm run data:refresh   # ჩამოტვირთვა, ბექტესტი, პროგნოზები, ჟურნალის გაგრძელება
+npm run data:retune    # იგივე + ჰიპერპარამეტრების ხელახალი შერჩევა (უფრო ნელია)
+npm run typecheck && npm run lint && npm run check:i18n && npm test
+npm run audit:accuracy # სიზუსტის ცხრილი „მანამდე/შემდეგ“ ფიქსირებულ მონაცემებზე
+```
+
+`.github/workflows/refresh-data.yml` მონაცემებს ყოველ ექვს საათში ანახლებს და შედეგს რეპოზიტორიაში ინახავს.
+
+### განთავსება
+
+Vercel-ზე დააიმპორტეთ რეპოზიტორია და **Root Directory** მიუთითეთ `frontend`. გარემოს ცვლადები საჭირო არ არის. მონაცემების განახლებები რეპოზიტორიაში ავტომატური commit-ებით ხვდება.
+
+### ხშირი პრობლემა
+
+თუ პროექტი iCloud-თან სინქრონიზებულ საქაღალდეშია (მაგალითად, macOS-ის Desktop), iCloud-მა შეიძლება `frontend/.next`-ში შექმნას `cache-life.d 2.ts` ტიპის ასლები, რის გამოც `npm run typecheck` აგდებს შეცდომას „Duplicate identifier“. წაშალეთ `frontend/.next` საქაღალდე ან შეინახეთ პროექტი არასინქრონიზებულ საქაღალდეში.
+
+### სტრუქტურა
+
+- `frontend/src/app`: გვერდები და `/api/v1/health`, `/api/v1/predictions`.
+- `frontend/src/lib/ml`: Elo, Dixon–Coles, ლოგისტიკური რეგრესია, კალიბრებული სტეკინგი, სანდოობის დონეები, ფეხბურთის მატჩის მოვლენები, მეტრიკები, მარჟის მოცილება.
+- `frontend/tests`: ერთეულოვანი ტესტები, მათ შორის მომავლის მონაცემების გაჟონვის შემოწმება.
+- `frontend/src/lib/i18n`: ინგლისური და რუსული ტექსტები, ფორმატირება, ენის გადამრთველი.
+- `frontend/scripts/pipeline`: უფასო წყაროების ჩამტვირთავები და არტეფაქტების გენერატორი.
+- `frontend/scripts/audit`: სიზუსტის აუდიტი „მანამდე/შემდეგ“.
+- `frontend/data`: პარამეტრები, ჟურნალი, შენახული კოეფიციენტები და გენერირებული არტეფაქტები.
+- `docs`: მონაცემთა წყაროები, შეფასების პროტოკოლი, მეთოდოლოგია, სიზუსტის აუდიტი.

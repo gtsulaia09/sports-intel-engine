@@ -21,6 +21,24 @@ export interface FbMatch {
    * as a model input in the backtest mirrors exactly what production forecasts can see.
    */
   oddsPre: number[] | null;
+  /** Match statistics published by football-data.co.uk (null where the file has none). */
+  stats?: FbStats | null;
+  /** Half-time score [home, away]. */
+  ht?: [number, number] | null;
+  referee?: string | null;
+  /** Over/under 2.5 goals odds [over, under]: pre-match (model input) and closing (benchmark). */
+  ouPre?: number[] | null;
+  ouClose?: number[] | null;
+}
+
+/** Per-team match statistics, [home, away]. */
+export interface FbStats {
+  shots: [number, number];
+  shotsOnTarget: [number, number];
+  corners: [number, number];
+  fouls: [number, number];
+  yellows: [number, number];
+  reds: [number, number];
 }
 
 export interface FbFixture {
@@ -31,6 +49,8 @@ export interface FbFixture {
   home: string;
   away: string;
   odds: number[] | null;
+  ouOdds?: number[] | null;
+  referee?: string | null;
 }
 
 /** Country and division of every league, so ratings can follow promoted and relegated clubs. */
@@ -368,12 +388,14 @@ export function poissonPmf(k: number, l: number): number {
 }
 
 export function scoreGrid(lambdaHome: number, lambdaAway: number, rho: number): ScoreGrid {
+  const ph = Array.from({ length: MAX_GOALS + 1 }, (_, k) => poissonPmf(k, lambdaHome));
+  const pa = Array.from({ length: MAX_GOALS + 1 }, (_, k) => poissonPmf(k, lambdaAway));
   const matrix: number[][] = [];
   let total = 0;
   for (let h = 0; h <= MAX_GOALS; h++) {
     const row: number[] = [];
     for (let a = 0; a <= MAX_GOALS; a++) {
-      const v = poissonPmf(h, lambdaHome) * poissonPmf(a, lambdaAway) * tauDc(h, a, lambdaHome, lambdaAway, rho);
+      const v = ph[h] * pa[a] * (h <= 1 && a <= 1 ? tauDc(h, a, lambdaHome, lambdaAway, rho) : 1);
       row.push(v);
       total += v;
     }
@@ -424,6 +446,8 @@ export interface FbPrediction {
   oddsClose: number[] | null;
   oddsPre: number[] | null;
   lambdas: [number, number] | null;
+  /** Dixon–Coles correction of the pre-match fit that produced `lambdas`. */
+  rho: number | null;
 }
 
 export interface FbTuning {
@@ -508,6 +532,7 @@ export interface FbWalkForward extends FbState {
   predictions: FbPrediction[];
 }
 
+
 /**
  * Chronological walk-forward: every prediction uses only matches played strictly before its date.
  * Ratings update after each match day; Poisson strengths are refitted weekly; the stacking pools are
@@ -574,6 +599,7 @@ export function walkForward(
           oddsClose: m.oddsClose,
           oddsPre: m.oddsPre,
           lambdas: grid ? [grid.lambdaHome, grid.lambdaAway] : null,
+          rho: grid ? grid.rho : null,
         });
         if (probs.elo && probs.poisson) {
           ensemblePool.add(today, [probs.elo, probs.poisson], y);

@@ -20,8 +20,18 @@ import {
   walkForward,
   type FbTuning,
 } from "../../src/lib/ml/football";
+import {
+  MARKET_SOURCES,
+  buildMarketReports,
+  marketForecast,
+  tuneStatConfig,
+  walkForwardMarkets,
+  type MarketReport,
+  type StatConfig,
+  type StatKey,
+} from "../../src/lib/ml/football-markets";
 import { buildTierReport, pickOf, TIER_TARGETS, type TierReport } from "../../src/lib/ml/picks";
-import type { EventRecord, ModelMetrics, RatingRow, SourceInfo, SportReport } from "../../src/lib/data/types";
+import type { EventMarkets, EventRecord, MarketPick, MarketsFile, ModelMetrics, RatingRow, SourceInfo, SportReport } from "../../src/lib/data/types";
 
 export const DAY = 86_400_000;
 export const EVENT_HORIZON_DAYS = 14;
@@ -55,6 +65,20 @@ export interface SportOutput {
   resultsById: Map<string, { homeScore: number; awayScore: number; outcome: number; closeProbs: number[] | null }>;
   /** Champion forecasts on the test window, for the before/after audit. */
   auditRows: AuditRow[];
+  /** Football only: match-event market evaluation. */
+  markets?: MarketsFile;
+}
+
+/** Strong/lean picks among a match's event markets, using each market's own backtested thresholds. */
+function marketPicks(probs: Record<string, number[]>, reports: MarketReport[]): MarketPick[] {
+  const picks: MarketPick[] = [];
+  for (const r of reports) {
+    const p = probs[r.id];
+    if (!p || !r.tiers) continue;
+    const pk = pickOf(p, r.tiers.thresholds);
+    if (pk.tier !== "none") picks.push({ market: r.id, outcome: pk.outcome, p: pk.p, tier: pk.tier });
+  }
+  return picks.sort((a, b) => b.p - a.p);
 }
 
 export function ukToUtc(date: string, time: string): string {
@@ -134,6 +158,43 @@ export function runFootball(src: FootballInput, ctx: RunContext): SportOutput {
     .filter((p) => p.date >= testStart && FB_MODEL_KEYS.every((k) => p.probs[k] !== undefined))
     .map((p) => ({ date: p.date, probs: p.probs.blend as number[], outcome: p.outcome }));
 
+  // Match-event markets: walk-forward on the same matches, fed with the goal model's pre-match rates.
+  if (shouldRetune(ctx, "football_markets")) {
+    console.log("football markets: tuning count models on pre-test data");
+    ctx.tuningFile.football_markets = {
+      tunedAt: ctx.now.toISOString(),
+      version: TUNING_VERSION,
+      params: tuneStatConfig(matches, validationStart, testStart),
+    };
+  }
+  const statConfig = ctx.tuningFile.football_markets.params as Record<StatKey, StatConfig>;
+  const goals = new Map(
+    wf.predictions.filter((p) => p.lambdas && p.rho !== null).map((p) => [p.id, { lambdas: p.lambdas as [number, number], rho: p.rho as number }]),
+  );
+  const mw = walkForwardMarkets(matches, goals, { predictFrom: validationStart, statConfig });
+  const marketReports = buildMarketReports(mw, testStart, tierFrom);
+  const marketById = new Map<string, EventMarkets>();
+  const cutoffDay = recentCutoff(ctx.now);
+  for (const [id, rows] of mw.rows) {
+    for (const r of rows) {
+      if (r.date < cutoffDay) continue;
+      const e = marketById.get(r.id) ?? { probs: {}, expected: {}, picks: [], outcomes: {} };
+      e.probs[id] = r.blend;
+      (e.outcomes as Record<string, number>)[id] = r.y;
+      marketById.set(r.id, e);
+    }
+  }
+  for (const e of marketById.values()) e.picks = marketPicks(e.probs, marketReports);
+  const marketsFile: MarketsFile = {
+    testStart,
+    testEnd: report.testEnd,
+    tierFrom,
+    markets: marketReports,
+    sources: MARKET_SOURCES,
+    unavailable: ["throwIns"],
+    statConfig,
+  };
+
   const byId = new Map(matches.map((m) => [m.id, m]));
   const resultsById: SportOutput["resultsById"] = new Map();
   for (const m of matches) {
@@ -175,6 +236,7 @@ export function runFootball(src: FootballInput, ctx: RunContext): SportOutput {
         formHome: null,
         formAway: null,
         ...(p.lambdas ? { expectedGoals: { home: p.lambdas[0], away: p.lambdas[1] } } : {}),
+        ...(marketById.has(m.id) ? { markets: marketById.get(m.id) } : {}),
       },
       result: { homeScore: m.hg, awayScore: m.ag, outcome: m.hg > m.ag ? 0 : m.hg === m.ag ? 1 : 2 },
       retrospective: true,
@@ -195,6 +257,22 @@ export function runFootball(src: FootballInput, ctx: RunContext): SportOutput {
     flat.sort((x, y) => y.p - x.p);
     const modelProbs: Record<string, number[]> = {};
     for (const k of FB_MODEL_KEYS) if (probs[k]) modelProbs[k] = probs[k] as number[];
+    const mf = marketForecast(mw.state, {
+      league: f.league,
+      home: f.home,
+      away: f.away,
+      date: f.date,
+      lambdas: [grid.lambdaHome, grid.lambdaAway],
+      rho: grid.rho,
+      odds: f.odds,
+      ouOdds: f.ouOdds,
+      referee: f.referee,
+    });
+    const eventMarkets: EventMarkets = {
+      probs: mf.probs,
+      expected: mf.expected as Record<string, [number, number]>,
+      picks: marketPicks(mf.probs, marketReports),
+    };
     events.push({
       id: f.id,
       sport: "football",
@@ -216,9 +294,10 @@ export function runFootball(src: FootballInput, ctx: RunContext): SportOutput {
         formHome: wf.elo.form(f.league, f.home),
         formAway: wf.elo.form(f.league, f.away),
         expectedGoals: { home: grid.lambdaHome, away: grid.lambdaAway },
-        btts: grid.pBtts,
-        over25: grid.pOver25,
+        btts: mf.probs.btts?.[0] ?? grid.pBtts,
+        over25: mf.probs["goals_2.5"]?.[0] ?? grid.pOver25,
         topScores: flat.slice(0, 5),
+        markets: eventMarkets,
       },
       retrospective: false,
     });
@@ -280,6 +359,7 @@ export function runFootball(src: FootballInput, ctx: RunContext): SportOutput {
     },
     resultsById,
     auditRows,
+    markets: marketsFile,
   };
 }
 

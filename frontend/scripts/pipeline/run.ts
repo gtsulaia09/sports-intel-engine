@@ -119,6 +119,7 @@ async function main() {
     path.join(ARTIFACTS, "reports.json"),
     outputs.map((o) => o.report),
   );
+  if (football.markets) await writeJson(path.join(ARTIFACTS, "markets.json"), football.markets);
   await writeJson(
     path.join(ARTIFACTS, "ratings.json"),
     Object.fromEntries(outputs.map((o) => [o.report.id, o.ratings])),
@@ -139,6 +140,11 @@ async function main() {
     const t = o.report.tiers.test;
     console.log(
       `${o.report.id.padEnd(11)} test n=${o.report.nMatches} champion=${o.report.champion} logLoss=${champ?.logLoss.toFixed(4)} acc=${champ?.accuracy.toFixed(3)} strong=${t.strong.hitRate.toFixed(3)}@${t.strong.coverage.toFixed(2)} picks=${t.picks.hitRate.toFixed(3)}@${t.picks.coverage.toFixed(2)} upcoming=${o.events.filter((e) => e.status === "upcoming").length}`,
+    );
+  }
+  for (const m of football.markets?.markets ?? []) {
+    console.log(
+      `  ${m.id.padEnd(18)} n=${m.n} logLoss=${m.blend.logLoss.toFixed(4)} (base ${m.baseline.logLoss.toFixed(4)}) hit=${(m.blend.hitRate * 100).toFixed(1)}% (base ${(m.baseline.hitRate * 100).toFixed(1)}%)`,
     );
   }
   if (notes.length) console.log("notes:", notes.join("; "));

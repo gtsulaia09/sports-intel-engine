@@ -52,6 +52,24 @@ before the test window:
 Everything below the lean threshold is shown as a toss-up with no pick. The Models page reports each
 tier's hit rate and coverage on the untouched test window.
 
+## Football match events
+
+Evaluated with the same walk-forward as 1X2 (test window from 2023-08-01); see the Match events page.
+
+- **Goals** (over/under 1.5, 2.5, 3.5; both teams to score; half-time/full-time): two Dixon–Coles score
+  grids per match, one from the statistical goal model and one from goal rates *implied by the pre-match 1X2
+  and over/under 2.5 odds* (solved by Newton's method). HT/FT treats the halves as independent Poisson
+  processes using the league's walk-forward first-half share of goals. A calibrated stack combines the two
+  grids and the league base rate.
+- **Corners, yellow cards, shots, shots on target, fouls**: per-league, time-decayed for/against strengths for
+  each statistic, fitted like the goal model (decay and shrinkage tuned per statistic before the test window).
+  Totals follow a negative binomial whose dispersion is estimated walk-forward. Yellow cards get a shrunk
+  referee multiplier where the source names referees (English leagues). Each over/under line is calibrated
+  against the league base rate.
+- **Red cards**: probability of at least one red card, scaled from expected yellows and the league rate.
+- **Picks**: each line has its own strong/lean thresholds (targets 75% / 65%), chosen before the test window.
+- **Not modelled**: throw-ins, offsides and possession — no free source publishes them for these leagues.
+
 ## Not modelled
 
 Injuries, lineups, travel, weather, motivation and in-play information (the market prices some of these
