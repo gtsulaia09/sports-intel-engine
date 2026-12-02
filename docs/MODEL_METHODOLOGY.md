@@ -67,7 +67,7 @@ Evaluated with the same walk-forward as 1X2 (test window from 2023-08-01); see t
   referee multiplier where the source names referees (English leagues). Each over/under line is calibrated
   against the league base rate.
 - **Red cards**: probability of at least one red card, scaled from expected yellows and the league rate.
-- **Picks**: each line has its own strong/lean thresholds (targets 75% / 65%), chosen before the test window.
+- **Picks**: a line is a pick only when it beats the league base rate for that side by at least 5 points and clears its own strong/lean threshold (targets 75% / 65%), chosen before the test window. Results: `docs/MATCH_EVENTS.md`.
 - **Not modelled**: throw-ins, offsides and possession — no free source publishes them for these leagues.
 
 ## Not modelled

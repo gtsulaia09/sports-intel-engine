@@ -84,3 +84,15 @@ test("tennis surfaces come from venue and month before the tournament name", () 
   assert.equal(surfaceOf("Boss Open", "Stuttgart, Germany", 6), "grass");
   assert.equal(surfaceOf("Some Open", undefined, undefined), "hard");
 });
+
+test("confidence tiers: ineligible forecasts are never picks and do not set thresholds", () => {
+  const rows = [
+    ...Array.from({ length: 400 }, (_, i) => ({ probs: [0.9, 0.1], outcome: i % 10 === 0 ? 1 : 0, eligible: true })),
+    ...Array.from({ length: 400 }, () => ({ probs: [0.55, 0.45], outcome: 1, eligible: false })),
+  ];
+  const thr = chooseThresholds(rows, { strong: 0.85, lean: 0.7 });
+  const stats = tierStats(rows, thr);
+  assert.equal(stats.picks.n, 400);
+  assert.ok(Math.abs(stats.picks.hitRate - 0.9) < 1e-9);
+  assert.equal(stats.none.n, 400);
+});

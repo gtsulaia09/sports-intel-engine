@@ -211,6 +211,8 @@ export interface MarketsState {
 
 export interface MarketForecast {
   probs: Record<string, number[]>;
+  /** League base rate per market at forecast time (used to decide whether a line is a pick). */
+  baseline: Record<string, number[]>;
   expected: Partial<Record<StatKey, [number, number]>>;
   lambdas: [number, number] | null;
   implied: [number, number] | null;
@@ -356,7 +358,7 @@ function combineComponents(state: MarketsState, input: MarketInput, c: ReturnTyp
         ? pools.withOdds.apply([model, c.implied[m.id], c.baseline[m.id]])
         : pools.noOdds.apply([model, c.baseline[m.id]]);
   }
-  return { probs, expected: c.expected, lambdas: input.lambdas, implied: c.impliedLambdas };
+  return { probs, baseline: c.baseline, expected: c.expected, lambdas: input.lambdas, implied: c.impliedLambdas };
 }
 
 function outcomeOf(m: FbMatch, def: MarketDef): number | null {
@@ -575,6 +577,20 @@ function scores(rows: Array<{ p: number[]; y: number }>): ScoreSet {
 
 export const MARKET_TIER_TARGETS: TierTargets = { strong: 0.75, lean: 0.65 };
 
+/**
+ * A market line only counts as a pick when the forecast is at least this much more confident than the
+ * league's base rate for the same side. Without it, lines such as "over 19.5 fouls" or "no red card" would
+ * be "strong picks" in almost every match while saying nothing the league average does not already say.
+ */
+export const MARKET_MIN_LIFT = 0.05;
+
+/** True when the forecast's favourite side beats the league base rate for that side by MARKET_MIN_LIFT. */
+export function beatsBaseRate(p: number[], base: number[]): boolean {
+  let k = 0;
+  for (let i = 1; i < p.length; i++) if (p[i] > p[k]) k = i;
+  return p[k] - (base[k] ?? 0) >= MARKET_MIN_LIFT;
+}
+
 export function buildMarketReports(wf: MarketsWalkForward, testStart: string, tierFrom: string): MarketReport[] {
   const out: MarketReport[] = [];
   for (const def of MARKETS) {
@@ -615,7 +631,9 @@ export function buildMarketReports(wf: MarketsWalkForward, testStart: string, ti
         : undefined,
       tiers: binary
         ? buildTierReport(
-            all.filter((r) => r.blend).map((r) => ({ date: r.date, probs: r.blend, outcome: r.y })),
+            all
+              .filter((r) => r.blend)
+              .map((r) => ({ date: r.date, probs: r.blend, outcome: r.y, eligible: beatsBaseRate(r.blend, r.baseline) })),
             { from: tierFrom, to: testStart },
             testStart,
             MARKET_TIER_TARGETS,

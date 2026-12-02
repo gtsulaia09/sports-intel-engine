@@ -24,6 +24,7 @@ import {
   MARKET_SOURCES,
   buildMarketReports,
   marketForecast,
+  beatsBaseRate,
   tuneStatConfig,
   walkForwardMarkets,
   type MarketReport,
@@ -69,12 +70,16 @@ export interface SportOutput {
   markets?: MarketsFile;
 }
 
-/** Strong/lean picks among a match's event markets, using each market's own backtested thresholds. */
-function marketPicks(probs: Record<string, number[]>, reports: MarketReport[]): MarketPick[] {
+/**
+ * Strong/lean picks among a match's event markets, using each market's own backtested thresholds and the
+ * same "beats the league base rate" rule the thresholds were scored with.
+ */
+function marketPicks(probs: Record<string, number[]>, baseline: Record<string, number[]>, reports: MarketReport[]): MarketPick[] {
   const picks: MarketPick[] = [];
   for (const r of reports) {
     const p = probs[r.id];
-    if (!p || !r.tiers) continue;
+    const base = baseline[r.id];
+    if (!p || !base || !r.tiers || !beatsBaseRate(p, base)) continue;
     const pk = pickOf(p, r.tiers.thresholds);
     if (pk.tier !== "none") picks.push({ market: r.id, outcome: pk.outcome, p: pk.p, tier: pk.tier });
   }
@@ -174,6 +179,7 @@ export function runFootball(src: FootballInput, ctx: RunContext): SportOutput {
   const mw = walkForwardMarkets(matches, goals, { predictFrom: validationStart, statConfig });
   const marketReports = buildMarketReports(mw, testStart, tierFrom);
   const marketById = new Map<string, EventMarkets>();
+  const baselineById = new Map<string, Record<string, number[]>>();
   const cutoffDay = recentCutoff(ctx.now);
   for (const [id, rows] of mw.rows) {
     for (const r of rows) {
@@ -182,9 +188,12 @@ export function runFootball(src: FootballInput, ctx: RunContext): SportOutput {
       e.probs[id] = r.blend;
       (e.outcomes as Record<string, number>)[id] = r.y;
       marketById.set(r.id, e);
+      const b = baselineById.get(r.id) ?? {};
+      b[id] = r.baseline;
+      baselineById.set(r.id, b);
     }
   }
-  for (const e of marketById.values()) e.picks = marketPicks(e.probs, marketReports);
+  for (const [id, e] of marketById) e.picks = marketPicks(e.probs, baselineById.get(id) ?? {}, marketReports);
   const marketsFile: MarketsFile = {
     testStart,
     testEnd: report.testEnd,
@@ -271,7 +280,7 @@ export function runFootball(src: FootballInput, ctx: RunContext): SportOutput {
     const eventMarkets: EventMarkets = {
       probs: mf.probs,
       expected: mf.expected as Record<string, [number, number]>,
-      picks: marketPicks(mf.probs, marketReports),
+      picks: marketPicks(mf.probs, mf.baseline, marketReports),
     };
     events.push({
       id: f.id,

@@ -44,6 +44,8 @@ export const TIER_TARGETS: Record<string, TierTargets> = {
 interface Row {
   probs: number[];
   outcome: number;
+  /** false = never a pick (e.g. a market forecast that only repeats the league base rate). */
+  eligible?: boolean;
 }
 
 const top = (p: number[]): { k: number; p: number } => {
@@ -54,7 +56,7 @@ const top = (p: number[]): { k: number; p: number } => {
 
 /** Smallest threshold whose forecasts at or above it reach the target hit rate on at least `minN` matches. */
 function thresholdFor(rows: Row[], target: number, minN: number): number {
-  const scored = rows.map((r) => {
+  const scored = rows.filter((r) => r.eligible !== false).map((r) => {
     const t = top(r.probs);
     return { p: t.p, hit: t.k === r.outcome ? 1 : 0 };
   });
@@ -87,7 +89,7 @@ export function pickOf(probs: number[], thr: TierThresholds): { outcome: number;
 export function tierStats(rows: Row[], thr: TierThresholds): TierReport["test"] {
   const acc = { strong: [0, 0], lean: [0, 0], none: [0, 0] } as Record<PickTier, [number, number]>;
   for (const r of rows) {
-    const pk = pickOf(r.probs, thr);
+    const pk = r.eligible === false ? { ...pickOf(r.probs, thr), tier: "none" as PickTier } : pickOf(r.probs, thr);
     acc[pk.tier][0]++;
     acc[pk.tier][1] += pk.outcome === r.outcome ? 1 : 0;
   }

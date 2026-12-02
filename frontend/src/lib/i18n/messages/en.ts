@@ -175,7 +175,7 @@ export const en = {
     "Counts: per-league for/against strengths for each statistic (time-decayed and shrunk, tuned before the test window), a negative-binomial total and, for cards, a referee effect where the source names referees (English leagues).",
   "markets.method.3": "Red cards: probability of at least one, scaled from the expected yellow cards and the league rate.",
   "markets.method.4":
-    "A line is only called a pick when its probability clears that market's own threshold, chosen before the test window for target hit rates of {strong} (strong) and {lean} (lean).",
+    "A line is only called a pick when its probability beats the league's usual rate for that side by at least 5 points and clears that market's own threshold, chosen before the test window for target hit rates of {strong} (strong) and {lean} (lean).",
 
   "event.markets.title": "Match events",
   "event.markets.picks": "Confident calls",
