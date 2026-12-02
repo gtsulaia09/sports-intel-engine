@@ -11,6 +11,7 @@ export const en = {
   "nav.models": "Model performance",
   "nav.ledger": "Forward ledger",
   "nav.data": "Data & method",
+  "nav.markets": "Match events",
   "nav.menu": "Menu",
   "nav.toggle": "Toggle navigation",
   "nav.close": "Close",
@@ -28,7 +29,7 @@ export const en = {
   "col.model": "Model",
   "col.testMatches": "Test matches",
   "col.vsBaseline": "vs baseline (Δ log loss)",
-  "col.vsMarket": "vs closing market (Δ log loss)",
+  "col.vsMarket": "vs market (Δ log loss)",
   "col.when": "When",
   "col.match": "Match",
   "col.market": "Market",
@@ -82,15 +83,22 @@ export const en = {
   "model.poisson": "Poisson (Dixon–Coles)",
   "model.logistic": "Logistic",
   "model.ensemble": "Ensemble",
-  "model.market": "Closing market (de-vigged)",
-  "model.market_aware": "Model + market blend",
+  "model.market": "Market benchmark (de-vigged)",
+  "model.market_pre": "Pre-match market (de-vigged)",
+  "model.blend": "Model + market blend",
   "modeldesc.baseline": "Always predicts the historical home/draw/away (or home-win) rate. The bar every model has to clear.",
   "modeldesc.elo": "Team ratings updated after every match, with home advantage, margin of victory and a pull towards the mean each season.",
   "modeldesc.poisson": "Time-decayed attack and defence strengths per club, turned into a full scoreline distribution with a low-score correction.",
-  "modeldesc.logistic": "Logistic regression on Elo difference, rest days, back-to-backs, recent margin and recent wins (plus surface Elo in tennis).",
-  "modeldesc.ensemble": "Weighted average of the other models; the weight is re-estimated monthly using only past forecasts.",
-  "modeldesc.market": "Pinnacle (or average) closing odds with the bookmaker margin removed using Shin's method. The hardest benchmark available for free.",
-  "modeldesc.market_aware": "Log-pool of the ensemble and the market with a walk-forward weight. If the weight collapses to the market, the model adds nothing on top.",
+  "modeldesc.logistic":
+    "Logistic regression on Elo difference, rest days, back-to-backs, recent margin, recent wins and experience (plus surface Elo and best-of-five sets in tennis).",
+  "modeldesc.ensemble":
+    "Calibrated stack of the statistical models (no odds). Weights and outcome biases are refitted every month using only earlier out-of-sample forecasts.",
+  "modeldesc.market":
+    "Bookmaker odds with the margin removed (Shin's method): the average closing line for football, the opening line for the NBA. The hardest benchmark available for free.",
+  "modeldesc.market_pre":
+    "The average pre-match odds published before kick-off (the same numbers the live forecast sees), with the margin removed.",
+  "modeldesc.blend":
+    "Calibrated stack of the statistical models and the pre-match odds, refitted monthly on earlier forecasts only. This is the published forecast wherever free odds exist.",
 
   "outcome.home": "Home win",
   "outcome.draw": "Draw",
@@ -101,11 +109,102 @@ export const en = {
   "surface.clay": "Clay",
   "surface.grass": "Grass",
 
+  "market.goals": "Total goals over/under {line}",
+  "market.btts": "Both teams to score",
+  "market.htft": "Half-time / full-time",
+  "market.corners": "Corners over/under {line}",
+  "market.yellows": "Yellow cards over/under {line}",
+  "market.reds": "Red card shown",
+  "market.shots": "Shots over/under {line}",
+  "market.shotsOnTarget": "Shots on target over/under {line}",
+  "market.fouls": "Fouls over/under {line}",
+  "family.goals": "Goals",
+  "family.btts": "Both teams to score",
+  "family.htft": "Half-time / full-time",
+  "family.corners": "Corners",
+  "family.yellows": "Yellow cards",
+  "family.reds": "Red cards",
+  "family.shots": "Shots",
+  "family.shotsOnTarget": "Shots on target",
+  "family.fouls": "Fouls",
+  "family.throwIns": "Throw-ins",
+  "mo.over": "Over",
+  "mo.under": "Under",
+  "mo.yes": "Yes",
+  "mo.no": "No",
+  "mo.HH": "Home / Home",
+  "mo.HD": "Home / Draw",
+  "mo.HA": "Home / Away",
+  "mo.DH": "Draw / Home",
+  "mo.DD": "Draw / Draw",
+  "mo.DA": "Draw / Away",
+  "mo.AH": "Away / Home",
+  "mo.AD": "Away / Draw",
+  "mo.AA": "Away / Away",
+
+  "markets.title": "Match events",
+  "markets.subtitle":
+    "Goals, both teams to score, half-time/full-time, corners, cards, shots, shots on target and fouls, forecast from real match statistics and scored with the same walk-forward backtest as the match result.",
+  "markets.honesty":
+    "Every market is built only from columns that football-data.co.uk actually publishes for these 13 leagues. Throw-ins (and offsides or possession) are not in any free source we could verify, so they are not forecast.",
+  "markets.none": "No match-event data yet — run the data pipeline.",
+  "markets.window": "Test window {from} → {to}. Forecasts made after each match day only used earlier matches.",
+  "markets.col.market": "Market",
+  "markets.col.n": "Test matches",
+  "markets.col.hit": "Hit rate",
+  "markets.col.base": "Base rate",
+  "markets.col.logLoss": "Log loss (base)",
+  "markets.col.vsBase": "vs base rate",
+  "markets.col.strong": "Strong picks",
+  "markets.col.mae": "Error of expected total",
+  "markets.hit.hint": "How often the more likely side happened. The base rate always picks the side that is more common in that league.",
+  "markets.mae.value": "{model} (league average: {base})",
+  "markets.closing.title": "Benchmark: closing over/under 2.5 odds",
+  "markets.closing.body":
+    "On {n} test matches with closing over/under odds, the forecast scored log loss {model} and the de-vigged closing line {market}. The forecast leans on pre-match odds, so it tracks the market rather than beating it.",
+  "markets.sources.title": "Which data feeds which market",
+  "markets.sources.col.family": "Market",
+  "markets.sources.col.columns": "football-data.co.uk columns",
+  "markets.sources.col.benchmark": "Benchmark",
+  "markets.sources.col.leagues": "Leagues with data",
+  "markets.sources.unavailable": "No free source — not forecast",
+  "markets.method.title": "How the forecasts are made",
+  "markets.method.1":
+    "Goals: a Dixon–Coles score grid from the statistical goal model and a second grid from goal rates implied by the pre-match 1X2 and over/under 2.5 odds, combined by a calibrated stack.",
+  "markets.method.2":
+    "Counts: per-league for/against strengths for each statistic (time-decayed and shrunk, tuned before the test window), a negative-binomial total and, for cards, a referee effect where the source names referees (English leagues).",
+  "markets.method.3": "Red cards: probability of at least one, scaled from the expected yellow cards and the league rate.",
+  "markets.method.4":
+    "A line is only called a pick when its probability beats the league's usual rate for that side by at least 5 points and clears that market's own threshold, chosen before the test window for target hit rates of {strong} (strong) and {lean} (lean).",
+
+  "event.markets.title": "Match events",
+  "event.markets.picks": "Confident calls",
+  "event.markets.noPicks": "No event market clears its confidence threshold for this match.",
+  "event.markets.pickHit": "backtest hit rate {hit}",
+  "event.markets.goals": "Goals",
+  "event.markets.htft": "Half-time / full-time (most likely)",
+  "event.markets.stats": "Match statistics (expected)",
+  "event.markets.col.stat": "Statistic",
+  "event.markets.col.total": "Total",
+  "event.markets.col.lines": "Chance of going over",
+  "event.markets.more": "How these are evaluated",
+
   "status.upcoming": "Upcoming",
   "status.finished": "Finished",
   "status.pending": "Pending",
   "result.hit": "Hit",
   "result.miss": "Miss",
+  "result.noPick": "No pick",
+  "col.pick": "Pick",
+  "pick.strong": "Strong pick",
+  "pick.lean": "Lean",
+  "pick.none": "Toss-up",
+  "pick.hint":
+    "Picks are only shown when the top probability clears a threshold chosen on pre-test data. Toss-ups are too close to call and get no pick.",
+  "filter.tier": "Confidence",
+  "filter.tier.all": "All confidence levels",
+  "filter.tier.picks": "Picks only",
+  "filter.tier.strong": "Strong picks only",
   "unit.pp": "pp",
   "market.none": "No market data",
   "badge.champion": "Champion",
@@ -135,9 +234,11 @@ export const en = {
   "dash.scoreboard.title": "Scoreboard",
   "dash.scoreboard.subtitle": "Best model per sport on the untouched test window. Negative Δ log loss means better than the reference.",
   "dash.scoreboard.note":
-    "Football is compared with de-vigged Pinnacle closing odds. Basketball and tennis have no free historical odds, so they are compared with a base-rate baseline only.",
+    "Football is compared with de-vigged average closing odds and the NBA with the de-vigged opening line. EuroLeague and tennis have no free historical odds, so they are compared with a base-rate baseline only.",
   "dash.next.title": "Next matches",
   "dash.next.all": "All predictions",
+  "dash.col.strong": "Strong picks: hit rate",
+  "dash.col.strong.hint": "Share of matches",
 
   "pred.title": "Predictions",
   "pred.subtitle": "Upcoming forecasts and recent results with the forecast that was made before the match.",
@@ -150,6 +251,15 @@ export const en = {
 
   "event.back": "Back to predictions",
   "event.forecast": "Forecast",
+  "event.verdict": "Verdict",
+  "event.verdict.strong":
+    "Strong pick: {outcome} ({p}). On the untouched backtest, strong picks in this sport were right {hit} of the time across {n} matches.",
+  "event.verdict.lean":
+    "Lean: {outcome} ({p}). On the untouched backtest, leans were right {hit} of the time across {n} matches — useful, but expect misses.",
+  "event.verdict.none":
+    "Too close to call: the most likely outcome ({outcome}) has only {p}. On the backtest such toss-ups went the favourite's way just {hit} of the time, so no pick is made.",
+  "event.verdict.result.hit": "The pick was right.",
+  "event.verdict.result.miss": "The pick was wrong.",
   "event.champion": "Model: {model}",
   "event.fairOdds": "fair odds",
   "event.fairOdds.hint": "The decimal odds at which this forecast would be break-even: 1 ÷ probability.",
@@ -166,7 +276,7 @@ export const en = {
   "event.over25": "Over 2.5 goals",
   "event.topScores": "Most likely scores",
   "event.models": "All models",
-  "event.odds.opening": "Opening odds",
+  "event.odds.opening": "Pre-match odds",
   "event.odds.closing": "Closing odds",
   "event.gap": "Model − market",
   "event.market.note":
@@ -190,7 +300,8 @@ export const en = {
   "ratings.col.player": "Player",
   "ratings.col.rating": "Elo",
   "ratings.col.games": "Games",
-  "ratings.note": "Football ratings are fitted per league, so they are not comparable across leagues. Names are shown as published by the data sources.",
+  "ratings.note":
+    "Football ratings are fitted per league (clubs carry part of their rating when promoted or relegated), so they are not comparable across leagues. Names are shown as published by the data sources.",
 
   "models.title": "Model performance",
   "models.subtitle":
@@ -203,11 +314,11 @@ export const en = {
   "models.verdict.baseline.same":
     "{model} is not clearly different from the base-rate baseline: log loss changes by {diff} (95% interval {lo} to {hi}).",
   "models.verdict.market.better":
-    "{model} is significantly better than the closing market: log loss changes by {diff} (95% interval {lo} to {hi}).",
+    "{model} is significantly better than the market benchmark: log loss changes by {diff} (95% interval {lo} to {hi}).",
   "models.verdict.market.worse":
-    "{model} is still significantly worse than the closing market: log loss changes by {diff} (95% interval {lo} to {hi}). Odds already contain most public information.",
+    "{model} is still significantly worse than the market benchmark: log loss changes by {diff} (95% interval {lo} to {hi}). Odds already contain most public information.",
   "models.verdict.market.same":
-    "{model} is not clearly different from the closing market: log loss changes by {diff} (95% interval {lo} to {hi}).",
+    "{model} is not clearly different from the market benchmark: log loss changes by {diff} (95% interval {lo} to {hi}).",
   "models.verdict.nomarket":
     "No free historical odds exist for this competition, so there is no market benchmark. Beating a base rate does not mean beating the bookmakers.",
   "models.verdict.calibration": "Calibration error of the champion is {ece}.",
@@ -226,7 +337,7 @@ export const en = {
   "models.season.title": "Log loss by season",
   "models.roi.title": "Betting simulation (closing odds)",
   "models.roi.subtitle":
-    "Flat 1-unit stake on every outcome where the model's expected value exceeds the threshold, at Pinnacle/average closing odds.",
+    "Flat 1-unit stake on every outcome where the model's expected value exceeds the threshold, at average closing odds.",
   "models.roi.threshold": "Edge threshold",
   "models.roi.bets": "Bets",
   "models.roi.roi": "ROI [95% interval]",
@@ -234,6 +345,17 @@ export const en = {
   "models.byComp.title": "By competition",
   "models.params.title": "Tuned parameters",
   "models.params.subtitle": "Chosen by coordinate descent on matches before {date}.",
+  "models.tiers.title": "How often the picks are right",
+  "models.tiers.subtitle":
+    "Thresholds were chosen on forecasts made between {from} and {to} (before the test window) to reach the target hit rate. The numbers below are measured on the untouched test window.",
+  "models.tiers.col.tier": "Confidence",
+  "models.tiers.col.threshold": "Top probability",
+  "models.tiers.col.target": "Target",
+  "models.tiers.col.hit": "Hit rate (test)",
+  "models.tiers.col.coverage": "Share of matches",
+  "models.tiers.picks": "All picks (strong + lean)",
+  "models.tiers.all": "Every match (favourite always picked)",
+  "models.excluded": "{n} test matches were left out because a model input (such as odds) was missing.",
 
   "ledger.title": "Forward ledger",
   "ledger.subtitle":
@@ -268,13 +390,19 @@ export const en = {
   "data.method.2": "Models are replayed match by match in time order; each forecast sees only earlier matches.",
   "data.method.3": "Hyper-parameters are tuned on a validation period that ends before the test window starts.",
   "data.method.4": "Scores are log loss, Brier, RPS, accuracy and calibration, with paired bootstrap intervals against each reference.",
-  "data.method.5": "Football is compared with de-vigged closing odds; new forecasts are hash-locked in the forward ledger.",
+  "data.method.5": "Football is compared with de-vigged closing odds and the NBA with the opening line; new forecasts are hash-locked in the forward ledger.",
+  "data.method.6":
+    "A forecast is only called a pick when its top probability clears a threshold chosen on pre-test forecasts; closer matches are shown as toss-ups with no pick.",
   "data.limit.title": "Limits to keep in mind",
-  "data.limit.1": "Football closing odds are the best public benchmark and the models still trail them: there is no proven edge here.",
-  "data.limit.2": "NBA, EuroLeague and tennis have no free historical odds, so they are only compared with base rates.",
+  "data.limit.1":
+    "Where free odds exist (football, NBA) the published forecast leans mostly on them; the statistical models alone trail the market, so there is no proven betting edge here.",
+  "data.limit.2": "EuroLeague and tennis have no free historical odds, so they are only compared with base rates.",
   "data.limit.3": "No injury, lineup or travel data is used because no reliable free feed exists; use the what-if panel to adjust by hand.",
-  "data.limit.4": "ESPN tennis coverage is uneven (it grows after 2021) and includes lower-tier events; surfaces are inferred from tournament names.",
+  "data.limit.4":
+    "ESPN tennis coverage includes qualifying and lower-tier events; surfaces are inferred from the venue city, month and tournament name. Walkovers are excluded.",
   "data.limit.5": "Team and player names are shown as published by the sources and are not translated.",
+  "data.limit.7":
+    "Match-event markets (goals, cards, corners, shots, fouls, HT/FT) use only statistics football-data.co.uk publishes; throw-ins, offsides and possession have no free source and are not forecast.",
   "data.limit.6": "The forward ledger is young; judge the models on the backtest until it has hundreds of settled forecasts.",
   "data.refresh.title": "Refreshing the data",
   "data.refresh.body":

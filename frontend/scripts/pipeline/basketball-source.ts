@@ -33,6 +33,12 @@ function seasonLabel(endYear: number): string {
   return `${endYear - 1}/${String(endYear % 100).padStart(2, "0")}`;
 }
 
+/**
+ * The 2020 restart was played without home crowds inside the Orlando "bubble"; ESPN does not flag those
+ * games as neutral, which taught the model a home edge that did not exist.
+ */
+const BUBBLE = { from: "2020-07-22", to: "2020-10-12" };
+
 /** US evening tip-offs land on the next UTC day, so game days are taken in US Eastern-ish time. */
 function gameDay(ts: string): string {
   return new Date(Date.parse(ts) - 6 * 3600_000).toISOString().slice(0, 10);
@@ -80,7 +86,7 @@ export async function loadNba(now = new Date()): Promise<BasketballSource> {
       season: seasonLabel(e.season),
       home: `nba-${home.team.id}`,
       away: `nba-${away.team.id}`,
-      neutral: comp.neutralSite === true,
+      neutral: comp.neutralSite === true || (gameDay(e.date) >= BUBBLE.from && gameDay(e.date) <= BUBBLE.to),
     };
     const hs = scoreOf(home);
     const as = scoreOf(away);
@@ -143,7 +149,8 @@ export async function loadEuroleague(now = new Date()): Promise<BasketballSource
         season: `${job.year}/${String((job.year + 1) % 100).padStart(2, "0")}`,
         home: `${job.id.toLowerCase()}-${g.local.club.code}`,
         away: `${job.id.toLowerCase()}-${g.road.club.code}`,
-        neutral: g.isNeutralVenue === true,
+        // Final Four games are played at a pre-chosen neutral arena, but the API rarely sets isNeutralVenue.
+        neutral: g.isNeutralVenue === true || g.phaseType?.code === "FF",
       };
       teamNames[base.home] = g.local.club.name;
       teamNames[base.away] = g.road.club.name;

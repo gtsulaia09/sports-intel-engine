@@ -5,8 +5,8 @@ import { formatDateTime, formatInt } from "@/lib/i18n/format";
 import { getI18n } from "@/lib/i18n/server";
 import type { MessageKey } from "@/lib/i18n/messages/en";
 
-const LIMITS: MessageKey[] = ["data.limit.1", "data.limit.2", "data.limit.3", "data.limit.4", "data.limit.5", "data.limit.6"];
-const METHOD: MessageKey[] = ["data.method.1", "data.method.2", "data.method.3", "data.method.4", "data.method.5"];
+const LIMITS: MessageKey[] = ["data.limit.1", "data.limit.2", "data.limit.3", "data.limit.4", "data.limit.5", "data.limit.6", "data.limit.7"];
+const METHOD: MessageKey[] = ["data.method.1", "data.method.2", "data.method.3", "data.method.4", "data.method.5", "data.method.6"];
 
 export default async function DataPage() {
   const { locale, t } = await getI18n();

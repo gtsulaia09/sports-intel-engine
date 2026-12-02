@@ -2,6 +2,7 @@ import Link from "next/link";
 import { ArrowRight } from "lucide-react";
 import { ProbBar } from "@/components/ProbBar";
 import { LocalTime } from "@/components/LocalTime";
+import { PickBadge } from "@/components/PickBadge";
 import { Badge, Card, PageTitle, Stat, Table, td, th, tr } from "@/components/ui";
 import { getEvents, getLedger, getMeta, getReports } from "@/lib/data/store";
 import { compName, modelName, reportName } from "@/lib/data/labels";
@@ -50,6 +51,7 @@ export default async function DashboardPage() {
               <th className={th}>{t("col.testMatches")}</th>
               <th className={th}>{t("metric.logLoss")}</th>
               <th className={th}>{t("metric.accuracy")}</th>
+              <th className={th}>{t("dash.col.strong")}</th>
               <th className={th}>{t("col.vsBaseline")}</th>
               <th className={th}>{t("col.vsMarket")}</th>
             </tr>
@@ -72,6 +74,12 @@ export default async function DashboardPage() {
                   <td className={`${td} tabular-nums`}>{formatInt(r.nMatches, locale)}</td>
                   <td className={`${td} tabular-nums`}>{formatNum(champ?.logLoss, locale, 4)}</td>
                   <td className={`${td} tabular-nums`}>{formatPct(champ?.accuracy, locale)}</td>
+                  <td className={`${td} tabular-nums`}>
+                    <div className="font-semibold text-emerald-300">{formatPct(r.tiers.test.strong.hitRate, locale)}</div>
+                    <div className="text-xs text-slate-500">
+                      {t("dash.col.strong.hint")}: {formatPct(r.tiers.test.strong.coverage, locale, 0)}
+                    </div>
+                  </td>
                   <td className={td}>
                     <div className="tabular-nums">{formatSigned(vb?.logLossDiff, locale, 4)}</div>
                     <Badge variant={vbVerdict === "better" ? "success" : vbVerdict === "worse" ? "danger" : "muted"}>
@@ -118,6 +126,17 @@ export default async function DashboardPage() {
                   </div>
                   <div className="text-sm font-medium text-white">
                     {e.home} <span className="text-slate-500">—</span> {e.away}
+                    <div className="mt-1">
+                      <PickBadge
+                        tier={e.pick.tier}
+                        label={t(`pick.${e.pick.tier}` as "pick.strong")}
+                        detail={
+                          e.pick.tier === "none"
+                            ? undefined
+                            : `${(e.sport === "football" ? [e.home, t("outcome.draw"), e.away] : [e.home, e.away])[e.pick.outcome]} · ${formatPct(e.pick.p, locale, 0)}`
+                        }
+                      />
+                    </div>
                   </div>
                   <div>
                     <ProbBar probs={e.probs} />

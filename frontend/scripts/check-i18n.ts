@@ -17,6 +17,20 @@ for (const r of reports) {
   for (const m of r.models) required.add(`model.${m.key}`).add(`modeldesc.${m.key}`);
 }
 for (const s of ["hard", "clay", "grass"]) required.add(`surface.${s}`);
+try {
+  const markets = data("artifacts/markets.json") as {
+    markets: Array<{ family: string; outcomes: string[] }>;
+    unavailable: string[];
+    sources: Record<string, unknown>;
+  };
+  for (const m of markets.markets) {
+    required.add(`market.${m.family}`).add(`family.${m.family}`);
+    for (const o of m.outcomes) required.add(`mo.${o}`);
+  }
+  for (const f of [...markets.unavailable, ...Object.keys(markets.sources)]) required.add(`family.${f}`);
+} catch {
+  /* markets.json is optional until the pipeline has produced it */
+}
 
 let failed = false;
 for (const dict of [

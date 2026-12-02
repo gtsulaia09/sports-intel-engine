@@ -3,7 +3,7 @@
 import React, { useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { Activity, Cpu, Database, Layers, Lock, Menu, ShieldCheck, Trophy, X } from "lucide-react";
+import { Activity, Cpu, Database, Flag, Layers, Lock, Menu, ShieldCheck, Trophy, X } from "lucide-react";
 import { useI18n } from "@/lib/i18n/client";
 import type { MessageKey } from "@/lib/i18n/messages/en";
 import { cn } from "@/lib/utils";
@@ -13,6 +13,7 @@ import { LanguageSwitcher } from "./LanguageSwitcher";
 const NAV: Array<{ href: string; key: MessageKey; icon: React.ComponentType<{ className?: string }> }> = [
   { href: "/", key: "nav.dashboard", icon: Activity },
   { href: "/predictions", key: "nav.predictions", icon: Layers },
+  { href: "/markets", key: "nav.markets", icon: Flag },
   { href: "/ratings", key: "nav.ratings", icon: Trophy },
   { href: "/models", key: "nav.models", icon: Cpu },
   { href: "/ledger", key: "nav.ledger", icon: Lock },

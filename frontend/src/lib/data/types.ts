@@ -17,6 +17,25 @@ export interface MarketInfo {
   overround: number;
 }
 
+export interface MarketPick {
+  market: string;
+  outcome: number;
+  p: number;
+  tier: "strong" | "lean";
+}
+
+/** Football match-event forecasts (goals, cards, corners, shots, fouls, HT/FT). */
+export interface EventMarkets {
+  /** Market id -> calibrated outcome probabilities, e.g. "corners_9.5" -> [over, under]. */
+  probs: Record<string, number[]>;
+  /** Statistic -> expected [home, away] count. */
+  expected: Record<string, [number, number]>;
+  /** Market lines whose probability clears that market's backtested confidence threshold. */
+  picks: MarketPick[];
+  /** Outcome index per market for finished matches. */
+  outcomes?: Record<string, number>;
+}
+
 export interface EventContext {
   ratingHome: number | null;
   ratingAway: number | null;
@@ -30,6 +49,17 @@ export interface EventContext {
   btts?: number;
   over25?: number;
   topScores?: Array<{ home: number; away: number; p: number }>;
+  markets?: EventMarkets;
+}
+
+export type PickTier = "strong" | "lean" | "none";
+
+export interface EventPick {
+  /** Index into `probs` of the most likely outcome. */
+  outcome: number;
+  p: number;
+  /** "none" means the forecast is too close to call and is shown as a toss-up, not as a pick. */
+  tier: PickTier;
 }
 
 export interface EventRecord {
@@ -45,6 +75,7 @@ export interface EventRecord {
   probs: number[];
   modelProbs: Record<string, number[]>;
   market?: MarketInfo;
+  pick: EventPick;
   context: EventContext;
   result?: { homeScore: number; awayScore: number; outcome: number };
   retrospective: boolean;
@@ -85,6 +116,19 @@ export interface RoiRow {
   hi: number;
 }
 
+export interface TierStat {
+  n: number;
+  coverage: number;
+  hitRate: number;
+}
+
+export interface TierReport {
+  thresholds: { strong: number; lean: number };
+  targets: { strong: number; lean: number };
+  chosenOn: { from: string; to: string; n: number };
+  test: { strong: TierStat; lean: TierStat; none: TierStat; picks: TierStat; all: TierStat };
+}
+
 export interface SportReport {
   id: string;
   sport: SportId;
@@ -101,6 +145,12 @@ export interface SportReport {
   vsMarket?: Record<string, Interval>;
   roi?: RoiRow[];
   byCompetition: Array<{ id: string; n: number; logLoss: Record<string, number>; accuracy?: Record<string, number> }>;
+  /** Confidence tiers of the champion: thresholds chosen before the test window, scored on it. */
+  tiers: TierReport;
+  /** Test-window matches left out because a scored model had no forecast (e.g. missing odds). */
+  excluded: number;
+  /** Market used as the benchmark, if any. */
+  marketBenchmark?: "closing" | "pregame";
 }
 
 export interface RatingRow {
@@ -153,4 +203,39 @@ export interface LedgerEntry {
     marketLogLoss: number | null;
     clv: number | null;
   };
+}
+
+export interface MarketScore {
+  logLoss: number;
+  brier: number;
+  hitRate: number;
+}
+
+export interface MarketReportRecord {
+  id: string;
+  family: string;
+  line?: number;
+  outcomes: string[];
+  n: number;
+  blend: MarketScore;
+  model: MarketScore;
+  baseline: MarketScore;
+  implied?: MarketScore & { n: number };
+  closing?: MarketScore & { n: number; blendOnSame: MarketScore };
+  vsBaseline: Interval;
+  mae?: { model: number; baseline: number; n: number };
+  tiers: TierReport | null;
+  leagues: string[];
+}
+
+export interface MarketsFile {
+  testStart: string;
+  testEnd: string;
+  tierFrom: string;
+  markets: MarketReportRecord[];
+  /** football-data.co.uk columns behind each market family. */
+  sources: Record<string, { columns: string[]; benchmark?: string[] }>;
+  /** Markets that were requested but have no real free data source. */
+  unavailable: string[];
+  statConfig: Record<string, { xi: number; reg: number }>;
 }

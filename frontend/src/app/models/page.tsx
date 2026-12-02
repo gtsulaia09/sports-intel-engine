@@ -80,6 +80,54 @@ export default async function ModelsPage({ searchParams }: { searchParams: Promi
       </div>
 
       <Card>
+        <h2 className="mb-1 text-base font-semibold text-white">{t("models.tiers.title")}</h2>
+        <p className="mb-3 text-sm text-slate-400">
+          {t("models.tiers.subtitle", { from: report.tiers.chosenOn.from, to: report.tiers.chosenOn.to })}
+        </p>
+        <Table>
+          <thead>
+            <tr>
+              <th className={th}>{t("models.tiers.col.tier")}</th>
+              <th className={th}>{t("models.tiers.col.threshold")}</th>
+              <th className={th}>{t("models.tiers.col.target")}</th>
+              <th className={th}>{t("models.tiers.col.hit")}</th>
+              <th className={th}>{t("models.tiers.col.coverage")}</th>
+            </tr>
+          </thead>
+          <tbody>
+            {(
+              [
+                ["strong", t("pick.strong"), `≥ ${formatPct(report.tiers.thresholds.strong, locale)}`, report.tiers.targets.strong],
+                [
+                  "lean",
+                  t("pick.lean"),
+                  `${formatPct(report.tiers.thresholds.lean, locale)} – ${formatPct(report.tiers.thresholds.strong, locale)}`,
+                  report.tiers.targets.lean,
+                ],
+                ["none", t("pick.none"), `< ${formatPct(report.tiers.thresholds.lean, locale)}`, null],
+                ["picks", t("models.tiers.picks"), `≥ ${formatPct(report.tiers.thresholds.lean, locale)}`, null],
+                ["all", t("models.tiers.all"), "—", null],
+              ] as const
+            ).map(([key, label, range, target]) => {
+              const stat = report.tiers.test[key];
+              return (
+                <tr key={key} className={tr}>
+                  <td className={`${td} font-medium text-white`}>{label}</td>
+                  <td className={`${td} tabular-nums`}>{range}</td>
+                  <td className={`${td} tabular-nums text-slate-400`}>{target === null ? "—" : formatPct(target, locale, 0)}</td>
+                  <td className={cn(td, "tabular-nums", key === "strong" && "font-semibold text-emerald-300")}>{formatPct(stat.hitRate, locale)}</td>
+                  <td className={`${td} tabular-nums`}>
+                    {formatPct(stat.coverage, locale)} <span className="text-xs text-slate-500">({formatInt(stat.n, locale)})</span>
+                  </td>
+                </tr>
+              );
+            })}
+          </tbody>
+        </Table>
+        <p className="mt-3 text-xs text-slate-500">{t("pick.hint")}</p>
+      </Card>
+
+      <Card>
         <h2 className="mb-3 text-base font-semibold text-white">{t("models.table.title")}</h2>
         <Table>
           <thead>
@@ -122,6 +170,7 @@ export default async function ModelsPage({ searchParams }: { searchParams: Promi
           </tbody>
         </Table>
         <p className="mt-3 text-xs text-slate-500">{t("models.table.note")}</p>
+        {report.excluded > 0 && <p className="mt-1 text-xs text-slate-500">{t("models.excluded", { n: report.excluded })}</p>}
       </Card>
 
       <Card>
