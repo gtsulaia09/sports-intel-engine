@@ -2,6 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, Lock } from "lucide-react";
 import { LocalTime } from "@/components/LocalTime";
+import { PickBadge } from "@/components/PickBadge";
 import { ProbBar } from "@/components/ProbBar";
 import { WhatIfPanel } from "@/components/WhatIfPanel";
 import { Badge, Card, Hint, PageTitle, Table, td, th, tr } from "@/components/ui";
@@ -19,9 +20,11 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
   const reports = getReports();
   const report = reports.find((r) => (event.sport === "football" ? r.id === "football" : event.sport === "tennis" ? r.id === "tennis" : r.id === (event.competitionId === "NBA" ? "nba" : "euroleague")));
   const ledgerEntry = getLedger().find((l) => l.eventId === event.id);
-  const pick = event.probs.indexOf(Math.max(...event.probs));
+  const pick = event.pick.outcome;
   const ctx = event.context;
-  const modelOrder = ["baseline", "elo", "poisson", "logistic", "ensemble", "market"].filter((k) => event.modelProbs[k]);
+  const modelOrder = ["baseline", "elo", "poisson", "logistic", "ensemble", "market_pre", "market", "blend"].filter((k) => event.modelProbs[k]);
+  const sideNames = event.sport === "football" ? [event.home, t("outcome.draw"), event.away] : [event.home, event.away];
+  const tierStat = report?.tiers.test[event.pick.tier];
   const isUpcoming = event.status === "upcoming";
   const eloProbs = event.modelProbs.elo;
 
@@ -60,6 +63,25 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
                 </div>
               ))}
             </div>
+          </div>
+          <div className="mt-4 rounded-lg border border-slate-800 bg-slate-950/60 p-3 text-sm">
+            <div className="mb-1.5 flex items-center gap-2">
+              <span className="text-xs font-medium uppercase tracking-wide text-slate-400">{t("event.verdict")}</span>
+              <PickBadge tier={event.pick.tier} label={t(`pick.${event.pick.tier}` as "pick.strong")} />
+            </div>
+            <p className="leading-relaxed text-slate-300">
+              {t(`event.verdict.${event.pick.tier}` as "event.verdict.strong", {
+                outcome: sideNames[pick],
+                p: formatPct(event.pick.p, locale),
+                hit: formatPct(tierStat?.hitRate, locale),
+                n: tierStat?.n ?? 0,
+              })}
+            </p>
+            {event.result && event.pick.tier !== "none" && (
+              <p className={event.result.outcome === pick ? "mt-1 text-emerald-300" : "mt-1 text-rose-300"}>
+                {t(event.result.outcome === pick ? "event.verdict.result.hit" : "event.verdict.result.miss")}
+              </p>
+            )}
           </div>
           {event.result && (
             <div className="mt-4 rounded-lg border border-slate-800 bg-slate-950/60 p-3 text-sm">

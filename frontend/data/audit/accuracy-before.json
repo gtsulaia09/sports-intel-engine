@@ -1,0 +1,124 @@
+{
+  "asOf": "2026-12-01",
+  "baseCommit": "b643bfa",
+  "generatedAt": "2026-12-02T09:56:02.067Z",
+  "sports": {
+    "football": {
+      "model": "ensemble",
+      "n": 15809,
+      "hitRate": 0.49756467834777657,
+      "logLoss": 1.009826637467188,
+      "brier": 0.6045523284278893,
+      "highConfidence": {
+        "threshold": 0.6,
+        "n": 2861,
+        "coverage": 0.18097286355873238,
+        "hitRate": 0.7098916462775253
+      },
+      "topQuartile": {
+        "n": 3952,
+        "hitRate": 0.6697874493927125
+      },
+      "closingMarketSameMatches": {
+        "n": 15809,
+        "hitRate": 0.5150230881143653,
+        "logLoss": 0.9894772966573756,
+        "brier": 0.5908081322217738,
+        "highConfidence": {
+          "threshold": 0.6,
+          "n": 3409,
+          "coverage": 0.21563666266050985,
+          "hitRate": 0.7166324435318275
+        },
+        "topQuartile": {
+          "n": 3952,
+          "hitRate": 0.6996457489878543
+        }
+      },
+      "modelOnMarketMatches": {
+        "n": 15809,
+        "hitRate": 0.49756467834777657,
+        "logLoss": 1.009826637467188,
+        "brier": 0.6045523284278893,
+        "highConfidence": {
+          "threshold": 0.6,
+          "n": 2861,
+          "coverage": 0.18097286355873238,
+          "hitRate": 0.7098916462775253
+        },
+        "topQuartile": {
+          "n": 3952,
+          "hitRate": 0.6697874493927125
+        }
+      }
+    },
+    "nba": {
+      "model": "logistic",
+      "n": 4247,
+      "hitRate": 0.6689427831410407,
+      "logLoss": 0.6056688086287932,
+      "brier": 0.4184168939798911,
+      "highConfidence": {
+        "threshold": 0.7,
+        "n": 1481,
+        "coverage": 0.3487167412291029,
+        "hitRate": 0.8041863605671843
+      },
+      "topQuartile": {
+        "n": 1061,
+        "hitRate": 0.827521206409048
+      }
+    },
+    "euroleague": {
+      "model": "logistic",
+      "n": 1917,
+      "hitRate": 0.6557120500782473,
+      "logLoss": 0.6155876023656712,
+      "brier": 0.4278236262207322,
+      "highConfidence": {
+        "threshold": 0.7,
+        "n": 701,
+        "coverage": 0.3656755346896192,
+        "hitRate": 0.7646219686162625
+      },
+      "topQuartile": {
+        "n": 479,
+        "hitRate": 0.8079331941544885
+      }
+    },
+    "tennis": {
+      "model": "ensemble",
+      "n": 42426,
+      "hitRate": 0.6330552019987743,
+      "logLoss": 0.6315223286786413,
+      "brier": 0.4424795885325238,
+      "highConfidence": {
+        "threshold": 0.7,
+        "n": 11144,
+        "coverage": 0.26266911799368314,
+        "hitRate": 0.781137832017229
+      },
+      "topQuartile": {
+        "n": 10606,
+        "hitRate": 0.7838016217235527
+      }
+    },
+    "tennis_legacy_model_fixed_data": {
+      "model": "ensemble",
+      "n": 29281,
+      "hitRate": 0.6382978723404256,
+      "logLoss": 0.6295045639604703,
+      "brier": 0.44043433197045756,
+      "highConfidence": {
+        "threshold": 0.7,
+        "n": 7806,
+        "coverage": 0.2665892558314265,
+        "hitRate": 0.7833717653087369
+      },
+      "topQuartile": {
+        "n": 7320,
+        "hitRate": 0.7887978142076503
+      }
+    }
+  }
+}

@@ -2,14 +2,15 @@
 
 import Link from "next/link";
 import { useMemo, useState } from "react";
-import { Check, Search, X } from "lucide-react";
+import { Check, Minus, Search, X } from "lucide-react";
 import { LocalTime } from "@/components/LocalTime";
+import { PickBadge } from "@/components/PickBadge";
 import { ProbBar } from "@/components/ProbBar";
 import { Badge, Card, Table, td, th, tr } from "@/components/ui";
 import { useI18n } from "@/lib/i18n/client";
 import { formatPct, formatSigned } from "@/lib/i18n/format";
 import type { MessageKey } from "@/lib/i18n/messages/en";
-import type { SportId } from "@/lib/data/types";
+import type { EventPick, SportId } from "@/lib/data/types";
 import { cn } from "@/lib/utils";
 
 export interface ExplorerRow {
@@ -22,8 +23,11 @@ export interface ExplorerRow {
   status: "upcoming" | "finished";
   probs: number[];
   market: number[] | null;
+  pick: EventPick;
   result: { homeScore: number; awayScore: number; outcome: number } | null;
 }
+
+type TierFilter = "all" | "picks" | "strong";
 
 const PAGE = 60;
 const SPORTS: Array<SportId | "all"> = ["all", "football", "basketball", "tennis"];
@@ -36,6 +40,7 @@ export function EventsExplorer({ rows, compLabels }: { rows: ExplorerRow[]; comp
   const [status, setStatus] = useState<"upcoming" | "finished">("upcoming");
   const [comp, setComp] = useState("all");
   const [query, setQuery] = useState("");
+  const [tier, setTier] = useState<TierFilter>("all");
   const [limit, setLimit] = useState(PAGE);
 
   const comps = useMemo(() => {
@@ -51,14 +56,17 @@ export function EventsExplorer({ rows, compLabels }: { rows: ExplorerRow[]; comp
         r.status === status &&
         (sport === "all" || r.sport === sport) &&
         (comp === "all" || r.comp === comp) &&
+        (tier === "all" || (tier === "strong" ? r.pick.tier === "strong" : r.pick.tier !== "none")) &&
         (q === "" || r.home.toLowerCase().includes(q) || r.away.toLowerCase().includes(q)),
     );
     out.sort((a, b) => (status === "upcoming" ? a.start.localeCompare(b.start) : b.start.localeCompare(a.start)));
     return out;
-  }, [rows, status, sport, comp, query]);
+  }, [rows, status, sport, comp, query, tier]);
 
   const labels = (r: ExplorerRow) =>
     r.sport === "football" ? ["1", "X", "2"] : r.sport === "tennis" ? ["P1", "P2"] : ["H", "A"];
+  const sideName = (r: ExplorerRow, k: number) =>
+    r.sport === "football" ? [r.home, t("outcome.draw"), r.away][k] : [r.home, r.away][k];
 
   return (
     <div className="space-y-4">
@@ -115,6 +123,19 @@ export function EventsExplorer({ rows, compLabels }: { rows: ExplorerRow[]; comp
               </option>
             ))}
           </select>
+          <select
+            aria-label={t("filter.tier")}
+            className={select}
+            value={tier}
+            onChange={(e) => {
+              setTier(e.target.value as TierFilter);
+              setLimit(PAGE);
+            }}
+          >
+            <option value="all">{t("filter.tier.all")}</option>
+            <option value="picks">{t("filter.tier.picks")}</option>
+            <option value="strong">{t("filter.tier.strong")}</option>
+          </select>
           <label className="relative min-w-[200px] flex-1">
             <Search className="pointer-events-none absolute left-2.5 top-2.5 h-4 w-4 text-slate-500" />
             <input
@@ -141,13 +162,16 @@ export function EventsExplorer({ rows, compLabels }: { rows: ExplorerRow[]; comp
                 <th className={th}>{t("col.when")}</th>
                 <th className={th}>{t("col.match")}</th>
                 <th className={th}>{t("col.model")}</th>
+                <th className={th} title={t("pick.hint")}>
+                  {t("col.pick")}
+                </th>
                 <th className={th}>{t("col.market")}</th>
                 <th className={th}>{t(status === "upcoming" ? "col.gap" : "col.result")}</th>
               </tr>
             </thead>
             <tbody>
               {filtered.slice(0, limit).map((r) => {
-                const pick = r.probs.indexOf(Math.max(...r.probs));
+                const pick = r.pick.outcome;
                 const gap = r.market ? r.probs[pick] - r.market[pick] : null;
                 return (
                   <tr key={r.id} className={tr}>
@@ -170,6 +194,13 @@ export function EventsExplorer({ rows, compLabels }: { rows: ExplorerRow[]; comp
                         ))}
                       </div>
                     </td>
+                    <td className={`${td} whitespace-nowrap`}>
+                      <PickBadge
+                        tier={r.pick.tier}
+                        label={t(`pick.${r.pick.tier}` as MessageKey)}
+                        detail={r.pick.tier === "none" ? undefined : `${sideName(r, pick)} · ${formatPct(r.pick.p, locale, 0)}`}
+                      />
+                    </td>
                     <td className={`${td} min-w-[150px]`}>
                       {r.market ? (
                         <div className="flex justify-between gap-2 text-[11px] tabular-nums text-slate-400">
@@ -187,7 +218,11 @@ export function EventsExplorer({ rows, compLabels }: { rows: ExplorerRow[]; comp
                           <span className="font-semibold tabular-nums text-white">
                             {r.sport === "tennis" ? t(r.result.outcome === 0 ? "outcome.player1" : "outcome.player2") : `${r.result.homeScore}:${r.result.awayScore}`}
                           </span>
-                          {r.result.outcome === pick ? (
+                          {r.pick.tier === "none" ? (
+                            <Badge variant="muted">
+                              <Minus className="h-3 w-3" /> {t("result.noPick")}
+                            </Badge>
+                          ) : r.result.outcome === pick ? (
                             <Badge variant="success">
                               <Check className="h-3 w-3" /> {t("result.hit")}
                             </Badge>

@@ -17,6 +17,7 @@ export default async function PredictionsPage() {
     status: e.status,
     probs: e.probs,
     market: e.market?.probs ?? null,
+    pick: e.pick,
     result: e.result ?? null,
   }));
   const compLabels = Object.fromEntries([...new Set(events.map((e) => e.competitionId))].map((id) => [id, compName(t, id)]));

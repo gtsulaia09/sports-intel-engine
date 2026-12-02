@@ -11,31 +11,62 @@ export interface FetchOptions {
   /** Cached copies younger than this are reused. Use Infinity for immutable history. */
   maxAgeMs?: number;
   retries?: number;
+  /** Per-request timeout. Without it a stalled socket hangs the whole pipeline. */
+  timeoutMs?: number;
+  /** Set to false for responses that are persisted elsewhere (e.g. compact odds files). */
+  cache?: boolean;
+  /** Applied to a fresh download before it is cached and returned (used to drop unused fields). */
+  transform?: (text: string) => string;
 }
+
+/** Failed fetches per host, so loaders can report coverage instead of silently shipping gaps. */
+export const fetchFailures = new Map<string, number>();
 
 export async function fetchText(url: string, opts: FetchOptions = {}): Promise<string> {
   const maxAge = opts.maxAgeMs ?? 6 * 3600_000;
   const file = path.join(CACHE_DIR, createHash("sha1").update(url).digest("hex"));
-  try {
-    const s = await stat(file);
-    if (Date.now() - s.mtimeMs < maxAge) return await readFile(file, "utf8");
-  } catch {
-    /* cache miss */
+  let stale: string | null = null;
+  const useCache = opts.cache !== false;
+  if (useCache) {
+    try {
+      const s = await stat(file);
+      const text = await readFile(file, "utf8");
+      if (Date.now() - s.mtimeMs < maxAge) return text;
+      stale = text;
+    } catch {
+      /* cache miss */
+    }
   }
   let lastErr: unknown;
-  for (let attempt = 0; attempt <= (opts.retries ?? 3); attempt++) {
+  const retries = opts.retries ?? 4;
+  for (let attempt = 0; attempt <= retries; attempt++) {
     try {
-      const res = await fetch(url, { headers: { "user-agent": UA, accept: "*/*" } });
+      const res = await fetch(url, {
+        headers: { "user-agent": UA, accept: "*/*" },
+        signal: AbortSignal.timeout(opts.timeoutMs ?? 45_000),
+      });
+      if (res.status === 429 || res.status >= 500) {
+        const retryAfter = Number(res.headers.get("retry-after"));
+        await sleep(Number.isFinite(retryAfter) && retryAfter > 0 ? retryAfter * 1000 : 1500 * 2 ** attempt);
+        throw new Error(`HTTP ${res.status} for ${url}`);
+      }
       if (!res.ok) throw new Error(`HTTP ${res.status} for ${url}`);
-      const text = await res.text();
-      await mkdir(CACHE_DIR, { recursive: true });
-      await writeFile(file, text);
+      const raw = await res.text();
+      const text = opts.transform ? opts.transform(raw) : raw;
+      if (useCache) {
+        await mkdir(CACHE_DIR, { recursive: true });
+        await writeFile(file, text);
+      }
       return text;
     } catch (err) {
       lastErr = err;
-      await sleep(600 * (attempt + 1));
+      if (attempt < retries) await sleep(800 * 2 ** attempt);
     }
   }
+  const host = new URL(url).host;
+  fetchFailures.set(host, (fetchFailures.get(host) ?? 0) + 1);
+  // A stale copy of a page beats a hole in the history.
+  if (stale !== null) return stale;
   throw lastErr instanceof Error ? lastErr : new Error(String(lastErr));
 }
 

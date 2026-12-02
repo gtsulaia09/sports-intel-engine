@@ -1,19 +1,58 @@
 # Model methodology
 
+Every model is replayed match by match in time order. A forecast only ever sees matches that finished
+before it; hyper-parameters are tuned on data that ends before the test window.
+
 ## Football (1X2)
 
-- **Elo** with a home-advantage term and an ordered-logit mapping from rating difference to home, draw and away probabilities.
-- **Dixon-Coles Poisson** with time-decayed attack and defence strengths and the low-score correction.
-- **Ensemble**: linear pool of the two, with weights re-fitted monthly on past data.
-- **Market-aware**: log-pool of the ensemble with the de-vigged opening line. The fitted market weight can collapse to the market itself; the Models page reports this.
-- **Benchmark**: Shin de-vigged closing odds.
+- **Elo** with home advantage, a goal-margin multiplier and an ordered mapping to home/draw/away.
+  Ratings regress towards the mean each season. **Promoted and relegated clubs carry part of their
+  rating across divisions** (with a promotion penalty and a relegation bonus); clubs new to the data start
+  below average. Before this, every club entering a division started at the same fixed rating.
+- **Dixon–Coles Poisson** per division with time-decayed attack and defence strengths and the low-score
+  correction. Strengths are ridge-shrunk towards an **Elo-based prior** instead of towards "average", so a
+  promoted club with few matches in the division is not assumed to be mid-table.
+- **Ensemble**: calibrated log-linear stack of Elo and Poisson (no odds).
+- **Pre-match market**: the average pre-match odds that football-data.co.uk publishes before each round
+  (Friday for weekend games, Tuesday for midweek), de-vigged with Shin's method. `fixtures.csv` carries the
+  same columns for upcoming games, so the backtest uses exactly the information a live forecast has.
+- **Blend (published forecast)**: calibrated stack of Elo, Poisson and the pre-match market. Falls back to
+  the ensemble when a fixture has no odds.
+- **Benchmark**: de-vigged average closing odds (never a model input).
 
-## Basketball and tennis (binary)
+## Basketball (NBA, EuroLeague, EuroCup) and tennis (ATP, WTA)
 
-- **Elo** with a margin-of-victory multiplier, home advantage, season carry-over and an early-season K boost. Tennis uses a symmetric mode (no home advantage) and a per-surface Elo.
-- **Logistic regression** on Elo difference, surface Elo difference, rest days, back-to-back flag and recent form.
-- **Ensemble** of Elo and logistic.
+- **Elo** with a margin-of-victory multiplier, home advantage (none at neutral venues: EuroLeague Final
+  Four, the 2020 NBA bubble, neutral-site games), season carry-over, an early-career K boost and a
+  below-average start for unknown sides. Tennis blends the overall rating with a **surface rating**.
+- **Logistic regression** on Elo difference, surface Elo difference, rest days, back-to-backs, recent
+  margin, recent wins, experience (log games played) and, for men's Grand Slams, a best-of-five term.
+- **Ensemble**: calibrated stack of Elo and logistic (published forecast for EuroLeague and tennis).
+- **NBA market**: ESPN's free betting lines. The backtest uses the **opening** line (published from
+  2023/24, i.e. the whole test window); live forecasts use the current line, which is never older.
+- **NBA blend (published forecast)**: calibrated stack of Elo, logistic and the market line.
+
+## Calibrated stacking
+
+All ensembles use one log-linear pool: `p_k ∝ exp(b_k + Σ_j w_j log q_jk)`. The weights say how much each
+input is trusted, their sum acts as a temperature (fixing over- or under-confidence) and the per-outcome
+biases fix systematic errors such as under-predicted draws. The pool is refitted monthly on roughly the
+last three seasons of *earlier, out-of-sample* component forecasts and never on the match it predicts.
+
+## Confidence tiers
+
+A forecast is only called a pick when its top probability clears a threshold chosen on forecasts made
+before the test window:
+
+| Sport | Strong pick target | Lean target |
+| --- | --- | --- |
+| Football (three outcomes) | 70% hit rate | 58% |
+| NBA, EuroLeague, tennis | 80% | 70% |
+
+Everything below the lean threshold is shown as a toss-up with no pick. The Models page reports each
+tier's hit rate and coverage on the untouched test window.
 
 ## Not modelled
 
-Injuries, lineups, travel, weather, motivation and in-play information. Team and player names are shown as published by the sources and are not translated.
+Injuries, lineups, travel, weather, motivation and in-play information (the market prices some of these
+in for football and the NBA). Team and player names are shown as published by the sources.

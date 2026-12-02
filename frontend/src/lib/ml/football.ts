@@ -1,6 +1,7 @@
 import { clamp, mean, sigmoid } from "./math";
 import { bootstrapMeanCi, brier, logLoss, normalise, rps, summarise, type MetricSummary } from "./metrics";
 import { shinDevig } from "./devig";
+import { RollingPool } from "./stacking";
 
 export interface FbMatch {
   id: string;
@@ -12,8 +13,14 @@ export interface FbMatch {
   away: string;
   hg: number;
   ag: number;
+  /** Closing 1X2 odds. Only ever used as a benchmark, never as a model input. */
   oddsClose: number[] | null;
-  oddsOpen: number[] | null;
+  /**
+   * Pre-match 1X2 odds as published by football-data.co.uk before the round (Friday for weekend games,
+   * Tuesday for midweek games). The same columns appear in fixtures.csv for upcoming games, so using them
+   * as a model input in the backtest mirrors exactly what production forecasts can see.
+   */
+  oddsPre: number[] | null;
 }
 
 export interface FbFixture {
@@ -26,18 +33,53 @@ export interface FbFixture {
   odds: number[] | null;
 }
 
-export type FbModelKey = "baseline" | "elo" | "poisson" | "ensemble" | "market" | "market_aware";
+/** Country and division of every league, so ratings can follow promoted and relegated clubs. */
+export const FB_LEAGUES: Record<string, { country: string; tier: number }> = {
+  E0: { country: "ENG", tier: 1 },
+  E1: { country: "ENG", tier: 2 },
+  SP1: { country: "ESP", tier: 1 },
+  SP2: { country: "ESP", tier: 2 },
+  D1: { country: "GER", tier: 1 },
+  D2: { country: "GER", tier: 2 },
+  I1: { country: "ITA", tier: 1 },
+  I2: { country: "ITA", tier: 2 },
+  F1: { country: "FRA", tier: 1 },
+  F2: { country: "FRA", tier: 2 },
+  N1: { country: "NED", tier: 1 },
+  P1: { country: "POR", tier: 1 },
+  B1: { country: "BEL", tier: 1 },
+};
 
-export const FB_MODEL_KEYS: FbModelKey[] = ["baseline", "elo", "poisson", "ensemble", "market", "market_aware"];
+export const countryOf = (league: string): string => FB_LEAGUES[league]?.country ?? league;
+const tierOf = (league: string): number => FB_LEAGUES[league]?.tier ?? 1;
+
+/**
+ * - baseline: historical home/draw/away rates
+ * - elo, poisson: the two statistical components
+ * - ensemble: calibrated stack of elo + poisson (no odds)
+ * - market_pre: de-vigged pre-match odds (known before kick-off)
+ * - blend: calibrated stack of elo + poisson + pre-match odds (the production forecast)
+ * - market: de-vigged closing odds (benchmark only)
+ */
+export type FbModelKey = "baseline" | "elo" | "poisson" | "ensemble" | "market_pre" | "blend" | "market";
+
+export const FB_MODEL_KEYS: FbModelKey[] = ["baseline", "elo", "poisson", "ensemble", "market_pre", "blend", "market"];
 
 const DAY_MS = 86_400_000;
 
-function dayNumber(date: string): number {
+export function dayNumber(date: string): number {
   return Math.floor(Date.parse(`${date}T00:00:00Z`) / DAY_MS);
 }
 
 export function outcomeIndex(hg: number, ag: number): number {
   return hg > ag ? 0 : hg === ag ? 1 : 2;
+}
+
+export function seasonOfDate(date: string): string {
+  const y = Number(date.slice(0, 4));
+  const m = Number(date.slice(5, 7));
+  const start = m >= 7 ? y : y - 1;
+  return `${start}/${String((start + 1) % 100).padStart(2, "0")}`;
 }
 
 /* ------------------------------------------------------------------ Elo */
@@ -49,15 +91,36 @@ export interface FbEloParams {
   draw: number;
   goalExp: number;
   carry: number;
+  /** Share of a club's rating gap (vs 1500) kept when it changes division. */
+  transfer: number;
+  /** Rating penalty for a club promoted into a higher division. */
+  promoGap: number;
+  /** Rating bonus for a club relegated into a lower division. */
+  releGap: number;
+  /** Rating gap below 1500 for a club with no history in the country (e.g. up from the third tier). */
+  newGap: number;
 }
 
-export const DEFAULT_FB_ELO: FbEloParams = { k: 16, hfa: 70, scale: 1, draw: 0.38, goalExp: 0.5, carry: 0.85 };
+export const DEFAULT_FB_ELO: FbEloParams = {
+  k: 16,
+  hfa: 70,
+  scale: 1,
+  draw: 0.38,
+  goalExp: 0.5,
+  carry: 0.85,
+  transfer: 0.6,
+  promoGap: 80,
+  releGap: 60,
+  newGap: 60,
+};
 
 export class FootballElo {
   readonly ratings = new Map<string, number>();
   readonly seasonSeen = new Map<string, string>();
   readonly lastDay = new Map<string, number>();
   readonly recent = new Map<string, number[]>();
+  /** country|team -> league the club last played in. */
+  readonly lastLeague = new Map<string, string>();
 
   constructor(readonly params: FbEloParams = DEFAULT_FB_ELO) {}
 
@@ -66,30 +129,38 @@ export class FootballElo {
   }
 
   rating(league: string, team: string): number {
-    return this.ratings.get(this.key(league, team)) ?? 1470;
+    return this.ratings.get(this.key(league, team)) ?? 1500 - this.params.newGap;
   }
 
   startSeason(league: string, season: string, teams: string[]): void {
+    const p = this.params;
     for (const t of teams) {
       const k = this.key(league, t);
-      const prev = this.seasonSeen.get(k);
-      if (prev === season) continue;
-      if (this.ratings.has(k)) {
+      if (this.seasonSeen.get(k) === season) continue;
+      const ck = `${countryOf(league)}|${t}`;
+      const prevLeague = this.lastLeague.get(ck);
+      if (prevLeague === league && this.ratings.has(k)) {
         const r = this.ratings.get(k) as number;
-        this.ratings.set(k, this.params.carry * r + (1 - this.params.carry) * 1500);
+        this.ratings.set(k, p.carry * r + (1 - p.carry) * 1500);
+      } else if (prevLeague !== undefined && prevLeague !== league && this.ratings.has(this.key(prevLeague, t))) {
+        // Promotion or relegation: carry part of the club's strength relative to its old division.
+        const prev = this.ratings.get(this.key(prevLeague, t)) as number;
+        const shift = tierOf(prevLeague) > tierOf(league) ? -p.promoGap : tierOf(prevLeague) < tierOf(league) ? p.releGap : 0;
+        this.ratings.set(k, 1500 + p.transfer * (prev - 1500) + shift);
       } else {
-        this.ratings.set(k, 1450);
+        this.ratings.set(k, 1500 - p.newGap);
       }
       this.seasonSeen.set(k, season);
+      this.lastLeague.set(ck, league);
     }
   }
 
   probs(league: string, home: string, away: string): number[] {
     const { hfa, scale, draw } = this.params;
-    const d = ((this.rating(league, home) - this.rating(league, away) + hfa) * Math.LN10) / 400 * scale;
+    const d = (((this.rating(league, home) - this.rating(league, away) + hfa) * Math.LN10) / 400) * scale;
     const ph = sigmoid(d - draw);
     const pa = sigmoid(-d - draw);
-    return [ph, Math.max(0.02, 1 - ph - pa), pa];
+    return normalise([ph, Math.max(0.02, 1 - ph - pa), pa]);
   }
 
   update(m: Pick<FbMatch, "league" | "home" | "away" | "hg" | "ag" | "date">): void {
@@ -105,9 +176,8 @@ export class FootballElo {
     const day = dayNumber(m.date);
     this.lastDay.set(kh, day);
     this.lastDay.set(ka, day);
-    const pts = (r: number) => r;
-    const homePts = pts(m.hg > m.ag ? 3 : m.hg === m.ag ? 1 : 0);
-    const awayPts = pts(m.hg < m.ag ? 3 : m.hg === m.ag ? 1 : 0);
+    const homePts = m.hg > m.ag ? 3 : m.hg === m.ag ? 1 : 0;
+    const awayPts = m.hg < m.ag ? 3 : m.hg === m.ag ? 1 : 0;
     const hr = this.recent.get(kh) ?? [];
     hr.push(homePts);
     this.recent.set(kh, hr.slice(-5));
@@ -129,9 +199,13 @@ export class FootballElo {
 
 /* -------------------------------------------------------------- Poisson */
 
+/**
+ * Dixon–Coles model fitted per division with time-decayed weights. Attack and defence strengths are ridge-
+ * shrunk towards an Elo-based prior rather than towards zero (see `PoissonConfig.eloPrior`).
+ */
 export interface PoissonParams {
-  mu: number;
-  home: number;
+  mu: Map<string, number>;
+  home: Map<string, number>;
   rho: number;
   att: Map<string, number>;
   def: Map<string, number>;
@@ -141,9 +215,16 @@ export interface PoissonConfig {
   xi: number;
   reg: number;
   maxAgeDays: number;
+  /**
+   * Log-goal shift per 100 Elo points used as the ridge centre for attack and defence. Clubs with plenty of
+   * recent matches are driven by their own data; promoted and relegated clubs, which have little history in
+   * the division, lean on the Elo rating carried over from their previous division instead of being treated
+   * as average.
+   */
+  eloPrior: number;
 }
 
-export const DEFAULT_POISSON: PoissonConfig = { xi: 0.0016, reg: 4, maxAgeDays: 1500 };
+export const DEFAULT_POISSON: PoissonConfig = { xi: 0.0016, reg: 4, maxAgeDays: 1500, eloPrior: 0.08 };
 
 function tauDc(x: number, y: number, lh: number, la: number, rho: number): number {
   if (x === 0 && y === 0) return Math.max(1e-6, 1 - lh * la * rho);
@@ -159,38 +240,45 @@ export function fitPoisson(
   cfg: PoissonConfig,
   prev: PoissonParams | null,
   sweeps: number,
+  prior: Map<string, number> = new Map(),
 ): PoissonParams {
   const rows = data
     .map((m) => ({ m, age: asOfDay - dayNumber(m.date) }))
     .filter((r) => r.age >= 0 && r.age <= cfg.maxAgeDays);
   const w = rows.map((r) => Math.exp(-cfg.xi * r.age));
   const teams = new Set<string>();
+  const leagues = new Set<string>();
   for (const r of rows) {
     teams.add(r.m.home);
     teams.add(r.m.away);
+    leagues.add(r.m.league);
   }
   const att = new Map<string, number>();
   const def = new Map<string, number>();
   for (const t of teams) {
-    att.set(t, prev?.att.get(t) ?? 0);
-    def.set(t, prev?.def.get(t) ?? 0);
+    att.set(t, prev?.att.get(t) ?? prior.get(t) ?? 0);
+    def.set(t, prev?.def.get(t) ?? prior.get(t) ?? 0);
   }
-  let mu = prev?.mu ?? Math.log(1.3);
-  let home = prev?.home ?? 0.25;
+  const mu = new Map<string, number>();
+  const home = new Map<string, number>();
+  for (const l of leagues) {
+    mu.set(l, prev?.mu.get(l) ?? Math.log(1.3));
+    home.set(l, prev?.home.get(l) ?? 0.25);
+  }
+  const lam = (m: FbMatch) => {
+    const lh = Math.exp((mu.get(m.league) as number) + (home.get(m.league) as number) + (att.get(m.home) as number) - (def.get(m.away) as number));
+    const la = Math.exp((mu.get(m.league) as number) + (att.get(m.away) as number) - (def.get(m.home) as number));
+    return [lh, la];
+  };
 
   for (let s = 0; s < sweeps; s++) {
     const ga = new Map<string, number>();
     const ha = new Map<string, number>();
     const gd = new Map<string, number>();
     const hd = new Map<string, number>();
-    let gMu = 0;
-    let hMu = 0;
-    let gH = 0;
-    let hH = 0;
     for (let i = 0; i < rows.length; i++) {
       const { m } = rows[i];
-      const lh = Math.exp(mu + home + (att.get(m.home) ?? 0) - (def.get(m.away) ?? 0));
-      const la = Math.exp(mu + (att.get(m.away) ?? 0) - (def.get(m.home) ?? 0));
+      const [lh, la] = lam(m);
       const rh = w[i] * (m.hg - lh);
       const ra = w[i] * (m.ag - la);
       ga.set(m.home, (ga.get(m.home) ?? 0) + rh);
@@ -201,32 +289,30 @@ export function fitPoisson(
       hd.set(m.away, (hd.get(m.away) ?? 0) + w[i] * lh);
       gd.set(m.home, (gd.get(m.home) ?? 0) - ra);
       hd.set(m.home, (hd.get(m.home) ?? 0) + w[i] * la);
-      gMu += rh + ra;
-      hMu += w[i] * (lh + la);
-      gH += rh;
-      hH += w[i] * lh;
     }
     for (const t of teams) {
       const a = att.get(t) as number;
       const d = def.get(t) as number;
-      att.set(t, a + (0.6 * ((ga.get(t) ?? 0) - cfg.reg * a)) / ((ha.get(t) ?? 0) + cfg.reg));
-      def.set(t, d + (0.6 * ((gd.get(t) ?? 0) - cfg.reg * d)) / ((hd.get(t) ?? 0) + cfg.reg));
+      const c = prior.get(t) ?? 0;
+      att.set(t, a + (0.6 * ((ga.get(t) ?? 0) - cfg.reg * (a - c))) / ((ha.get(t) ?? 0) + cfg.reg));
+      def.set(t, d + (0.6 * ((gd.get(t) ?? 0) - cfg.reg * (d - c))) / ((hd.get(t) ?? 0) + cfg.reg));
     }
-    gMu = 0;
-    hMu = 0;
-    gH = 0;
-    hH = 0;
+    const gMu = new Map<string, number>();
+    const hMu = new Map<string, number>();
+    const gH = new Map<string, number>();
+    const hH = new Map<string, number>();
     for (let i = 0; i < rows.length; i++) {
       const { m } = rows[i];
-      const lh = Math.exp(mu + home + (att.get(m.home) ?? 0) - (def.get(m.away) ?? 0));
-      const la = Math.exp(mu + (att.get(m.away) ?? 0) - (def.get(m.home) ?? 0));
-      gMu += w[i] * (m.hg - lh + m.ag - la);
-      hMu += w[i] * (lh + la);
-      gH += w[i] * (m.hg - lh);
-      hH += w[i] * lh;
+      const [lh, la] = lam(m);
+      gMu.set(m.league, (gMu.get(m.league) ?? 0) + w[i] * (m.hg - lh + m.ag - la));
+      hMu.set(m.league, (hMu.get(m.league) ?? 0) + w[i] * (lh + la));
+      gH.set(m.league, (gH.get(m.league) ?? 0) + w[i] * (m.hg - lh));
+      hH.set(m.league, (hH.get(m.league) ?? 0) + w[i] * lh);
     }
-    mu += gMu / Math.max(1e-6, hMu);
-    home += gH / Math.max(1e-6, hH);
+    for (const l of leagues) {
+      mu.set(l, (mu.get(l) as number) + (gMu.get(l) ?? 0) / Math.max(1e-6, hMu.get(l) ?? 0));
+      home.set(l, (home.get(l) as number) + (gH.get(l) ?? 0) / Math.max(1e-6, hH.get(l) ?? 0));
+    }
   }
 
   let ma = 0;
@@ -241,7 +327,7 @@ export function fitPoisson(
     att.set(t, (att.get(t) as number) - ma);
     def.set(t, (def.get(t) as number) - md);
   }
-  mu += ma - md;
+  for (const l of leagues) mu.set(l, (mu.get(l) as number) + ma - md);
 
   let bestRho = 0;
   let bestLl = -Infinity;
@@ -250,8 +336,7 @@ export function fitPoisson(
     for (let i = 0; i < rows.length; i++) {
       const { m } = rows[i];
       if (m.hg > 1 || m.ag > 1) continue;
-      const lh = Math.exp(mu + home + (att.get(m.home) ?? 0) - (def.get(m.away) ?? 0));
-      const la = Math.exp(mu + (att.get(m.away) ?? 0) - (def.get(m.home) ?? 0));
+      const [lh, la] = lam(m);
       ll += w[i] * Math.log(tauDc(m.hg, m.ag, lh, la, r));
     }
     if (ll > bestLl) {
@@ -274,20 +359,21 @@ export interface ScoreGrid {
   pOver25: number;
 }
 
-const MAX_GOALS = 8;
+const MAX_GOALS = 10;
+
+export function poissonPmf(k: number, l: number): number {
+  let f = 1;
+  for (let i = 2; i <= k; i++) f *= i;
+  return (Math.exp(-l) * l ** k) / f;
+}
 
 export function scoreGrid(lambdaHome: number, lambdaAway: number, rho: number): ScoreGrid {
-  const pmf = (k: number, l: number) => {
-    let f = 1;
-    for (let i = 2; i <= k; i++) f *= i;
-    return (Math.exp(-l) * l ** k) / f;
-  };
   const matrix: number[][] = [];
   let total = 0;
   for (let h = 0; h <= MAX_GOALS; h++) {
     const row: number[] = [];
     for (let a = 0; a <= MAX_GOALS; a++) {
-      const v = pmf(h, lambdaHome) * pmf(a, lambdaAway) * tauDc(h, a, lambdaHome, lambdaAway, rho);
+      const v = poissonPmf(h, lambdaHome) * poissonPmf(a, lambdaAway) * tauDc(h, a, lambdaHome, lambdaAway, rho);
       row.push(v);
       total += v;
     }
@@ -312,10 +398,19 @@ export function scoreGrid(lambdaHome: number, lambdaAway: number, rho: number): 
   return { lambdaHome, lambdaAway, rho, matrix, pHome, pDraw, pAway, pBtts, pOver25 };
 }
 
-export function poissonGrid(params: PoissonParams, home: string, away: string): ScoreGrid {
-  const lh = Math.exp(params.mu + params.home + (params.att.get(home) ?? 0) - (params.def.get(away) ?? 0));
-  const la = Math.exp(params.mu + (params.att.get(away) ?? 0) - (params.def.get(home) ?? 0));
-  return scoreGrid(clamp(lh, 0.15, 5), clamp(la, 0.15, 5), params.rho);
+export function poissonLambdas(params: PoissonParams, league: string, home: string, away: string): [number, number] | null {
+  // Strengths are keyed by club; the division keys the goal level and home advantage.
+  const mu = params.mu.get(league);
+  const h = params.home.get(league);
+  if (mu === undefined || h === undefined) return null;
+  const lh = Math.exp(mu + h + (params.att.get(home) ?? 0) - (params.def.get(away) ?? 0));
+  const la = Math.exp(mu + (params.att.get(away) ?? 0) - (params.def.get(home) ?? 0));
+  return [clamp(lh, 0.15, 5), clamp(la, 0.15, 5)];
+}
+
+export function poissonGrid(params: PoissonParams, league: string, home: string, away: string): ScoreGrid | null {
+  const l = poissonLambdas(params, league, home, away);
+  return l ? scoreGrid(l[0], l[1], params.rho) : null;
 }
 
 /* ------------------------------------------------------------ Backtest */
@@ -327,6 +422,8 @@ export interface FbPrediction {
   outcome: number;
   probs: Partial<Record<FbModelKey, number[]>>;
   oddsClose: number[] | null;
+  oddsPre: number[] | null;
+  lambdas: [number, number] | null;
 }
 
 export interface FbTuning {
@@ -357,46 +454,64 @@ function leagueSeasonTeams(matches: FbMatch[]): Map<string, string[]> {
   return new Map([...out.entries()].map(([k, v]) => [k, [...v]]));
 }
 
-export function logPool(a: number[], b: number[], alpha: number): number[] {
-  return normalise(a.map((v, i) => Math.exp(alpha * Math.log(Math.max(1e-9, v)) + (1 - alpha) * Math.log(Math.max(1e-9, b[i])))));
-}
+/** Stack settings: refit monthly on the last ~3 seasons of out-of-sample component forecasts. */
+const POOL_WINDOW_DAYS = 1100;
+const POOL_MIN_ROWS = 1500;
 
-export function linearPool(a: number[], b: number[], w: number): number[] {
-  return normalise(a.map((v, i) => w * v + (1 - w) * b[i]));
-}
-
-function bestWeight(
-  rows: Array<{ a: number[]; b: number[]; y: number }>,
-  pool: (a: number[], b: number[], w: number) => number[],
-  fallback: number,
-): number {
-  if (rows.length < 300) return fallback;
-  let best = fallback;
-  let bestLoss = Infinity;
-  for (let step = 0; step <= 20; step++) {
-    const w = step / 20;
-    let loss = 0;
-    for (const r of rows) loss += logLoss(pool(r.a, r.b, w), r.y);
-    if (loss < bestLoss) {
-      bestLoss = loss;
-      best = w;
-    }
-  }
-  return best;
-}
-
-export interface FbWalkForward {
-  predictions: FbPrediction[];
+export interface FbState {
   elo: FootballElo;
   poisson: Map<string, PoissonParams>;
-  ensembleWeight: number;
-  marketAlpha: number;
+  ensemblePool: RollingPool;
+  blendPool: RollingPool;
   baselineRates: number[];
+}
+
+export interface FbComponents {
+  probs: Partial<Record<FbModelKey, number[]>>;
+  grid: ScoreGrid | null;
+}
+
+/**
+ * The single code path that turns the current model state into forecasts. The backtest and the live
+ * pipeline both call it, so the published forecast is produced exactly the way it was evaluated.
+ */
+export function footballForecast(state: FbState, league: string, home: string, away: string, oddsPre: number[] | null): FbComponents {
+  const probs: FbComponents["probs"] = {};
+  probs.baseline = state.baselineRates;
+  probs.elo = state.elo.probs(league, home, away);
+  const pp = state.poisson.get(league);
+  const grid = pp ? poissonGrid(pp, league, home, away) : null;
+  if (grid) {
+    probs.poisson = normalise([grid.pHome, grid.pDraw, grid.pAway]);
+    probs.ensemble = state.ensemblePool.apply([probs.elo, probs.poisson]);
+    if (oddsPre) {
+      probs.market_pre = shinDevig(oddsPre).probs;
+      probs.blend = state.blendPool.apply([probs.elo, probs.poisson, probs.market_pre]);
+    } else {
+      probs.blend = probs.ensemble;
+    }
+  }
+  return { probs, grid };
+}
+
+/** Ridge centres for the Poisson strengths: Elo distance from the division mean, in log-goal units. */
+export function eloPrior(elo: FootballElo, league: string, teams: string[], perHundred: number): Map<string, number> {
+  const out = new Map<string, number>();
+  if (perHundred === 0 || teams.length === 0) return out;
+  const ratings = teams.map((t) => elo.rating(league, t));
+  const avg = mean(ratings);
+  teams.forEach((t, i) => out.set(t, ((ratings[i] - avg) / 100) * perHundred));
+  return out;
+}
+
+export interface FbWalkForward extends FbState {
+  predictions: FbPrediction[];
 }
 
 /**
  * Chronological walk-forward: every prediction uses only matches played strictly before its date.
- * Ensemble and market blend weights are re-estimated monthly from earlier out-of-sample predictions.
+ * Ratings update after each match day; Poisson strengths are refitted weekly; the stacking pools are
+ * refitted monthly from earlier out-of-sample component forecasts.
  */
 export function walkForward(
   matches: FbMatch[],
@@ -414,20 +529,19 @@ export function walkForward(
   const history = new Map<string, FbMatch[]>();
   const predictions: FbPrediction[] = [];
   const counts = [0, 0, 0];
-  let ensRows: Array<{ a: number[]; b: number[]; y: number }> = [];
-  let mktRows: Array<{ a: number[]; b: number[]; y: number }> = [];
-  let ensW = 0.5;
-  let alpha = 0.5;
+  const ensemblePool = new RollingPool(2, 3, { windowDays: POOL_WINDOW_DAYS, minRows: POOL_MIN_ROWS, prior: [0.5, 0.5], ref: 1 });
+  const blendPool = new RollingPool(3, 3, { windowDays: POOL_WINDOW_DAYS, minRows: POOL_MIN_ROWS, prior: [0.15, 0.15, 0.7], ref: 1 });
+  const state: FbState = { elo, poisson, ensemblePool, blendPool, baselineRates: [0.45, 0.26, 0.29] };
   let lastMonth = "";
 
   for (const [date, dayMatches] of days) {
+    const today = dayNumber(date);
     const month = date.slice(0, 7);
     if (month !== lastMonth) {
-      ensW = bestWeight(ensRows, linearPool, 0.5);
-      alpha = bestWeight(mktRows, logPool, 0.5);
+      ensemblePool.refit(today);
+      blendPool.refit(today);
       lastMonth = month;
     }
-    const today = dayNumber(date);
     for (const m of dayMatches) {
       elo.startSeason(m.league, m.season, seasonTeams.get(`${m.league}|${m.season}`) ?? []);
     }
@@ -436,33 +550,35 @@ export function walkForward(
       const last = lastFit.get(m.league);
       if (!opts.skipPoisson && hist.length > 100 && (last === undefined || today - last >= refitDays)) {
         const first = last === undefined;
+        const teams = seasonTeams.get(`${m.league}|${m.season}`) ?? [];
         poisson.set(
           m.league,
-          fitPoisson(hist, today, tuning.poisson, poisson.get(m.league) ?? null, first ? (opts.sweeps ?? 40) : 8),
+          fitPoisson(hist, today, tuning.poisson, poisson.get(m.league) ?? null, first ? (opts.sweeps ?? 40) : 8, eloPrior(elo, m.league, teams, tuning.poisson.eloPrior)),
         );
         lastFit.set(m.league, today);
       }
     }
+    const total = counts[0] + counts[1] + counts[2];
+    state.baselineRates = total > 50 ? normalise(counts.map((c) => c / total)) : [0.45, 0.26, 0.29];
     if (date >= predictFrom) {
       for (const m of dayMatches) {
         const y = outcomeIndex(m.hg, m.ag);
-        const total = counts[0] + counts[1] + counts[2];
-        const probs: FbPrediction["probs"] = {};
-        probs.baseline = total > 50 ? normalise(counts.map((c) => c / total)) : [0.45, 0.26, 0.29];
-        probs.elo = elo.probs(m.league, m.home, m.away);
-        const pp = poisson.get(m.league);
-        if (pp) {
-          const g = poissonGrid(pp, m.home, m.away);
-          probs.poisson = normalise([g.pHome, g.pDraw, g.pAway]);
-          probs.ensemble = linearPool(probs.elo, probs.poisson, ensW);
+        const { probs, grid } = footballForecast(state, m.league, m.home, m.away, m.oddsPre);
+        if (m.oddsClose) probs.market = shinDevig(m.oddsClose).probs;
+        predictions.push({
+          id: m.id,
+          date: m.date,
+          league: m.league,
+          outcome: y,
+          probs,
+          oddsClose: m.oddsClose,
+          oddsPre: m.oddsPre,
+          lambdas: grid ? [grid.lambdaHome, grid.lambdaAway] : null,
+        });
+        if (probs.elo && probs.poisson) {
+          ensemblePool.add(today, [probs.elo, probs.poisson], y);
+          if (probs.market_pre) blendPool.add(today, [probs.elo, probs.poisson, probs.market_pre], y);
         }
-        if (m.oddsClose) {
-          probs.market = shinDevig(m.oddsClose).probs;
-          if (probs.ensemble) probs.market_aware = logPool(probs.ensemble, probs.market, alpha);
-        }
-        predictions.push({ id: m.id, date: m.date, league: m.league, outcome: y, probs, oddsClose: m.oddsClose });
-        if (probs.elo && probs.poisson) ensRows.push({ a: probs.elo, b: probs.poisson, y });
-        if (probs.ensemble && probs.market) mktRows.push({ a: probs.ensemble, b: probs.market, y });
       }
     }
     for (const m of dayMatches) {
@@ -472,43 +588,13 @@ export function walkForward(
       if (hist) hist.push(m);
       else history.set(m.league, [m]);
     }
-    if (ensRows.length > 20000) ensRows = ensRows.slice(-20000);
-    if (mktRows.length > 20000) mktRows = mktRows.slice(-20000);
   }
-  ensW = bestWeight(ensRows, linearPool, 0.5);
-  alpha = bestWeight(mktRows, logPool, 0.5);
+  const lastDay = days.length > 0 ? dayNumber(days[days.length - 1][0]) + 1 : 0;
+  ensemblePool.refit(lastDay);
+  blendPool.refit(lastDay);
   const total = counts[0] + counts[1] + counts[2];
-  return {
-    predictions,
-    elo,
-    poisson,
-    ensembleWeight: ensW,
-    marketAlpha: alpha,
-    baselineRates: total > 0 ? counts.map((c) => c / total) : [0.45, 0.26, 0.29],
-  };
-}
-
-function scoreOnly(
-  matches: FbMatch[],
-  tuning: FbTuning,
-  from: string,
-  to: string,
-  opts: { refitDays: number; sweeps: number },
-  keys: FbModelKey[],
-): number {
-  const wf = walkForward(matches, tuning, { refitDays: opts.refitDays, predictFrom: from, sweeps: opts.sweeps });
-  const rows = wf.predictions.filter((p) => p.date < to);
-  let total = 0;
-  let n = 0;
-  for (const p of rows) {
-    for (const k of keys) {
-      const pr = p.probs[k];
-      if (!pr) return Infinity;
-      total += logLoss(pr, p.outcome);
-      n++;
-    }
-  }
-  return n > 0 ? total / n : Infinity;
+  state.baselineRates = total > 0 ? normalise(counts.map((c) => c / total)) : [0.45, 0.26, 0.29];
+  return { ...state, predictions };
 }
 
 /** Hyper-parameter search restricted to matches before `testStart`, so the test window stays untouched. */
@@ -516,19 +602,20 @@ export function tuneFootball(matches: FbMatch[], validationStart: string, testSt
   const train = matches.filter((m) => m.date < testStart);
 
   const eloLoss = (params: FbEloParams) => {
-    const wf = walkForward(train, { elo: params, poisson: DEFAULT_POISSON }, {
-      predictFrom: validationStart,
-      skipPoisson: true,
-    });
+    const wf = walkForward(train, { elo: params, poisson: DEFAULT_POISSON }, { predictFrom: validationStart, skipPoisson: true });
     return mean(wf.predictions.map((p) => logLoss(p.probs.elo as number[], p.outcome)));
   };
   const space: { [K in keyof FbEloParams]: number[] } = {
-    k: [4, 6, 8, 12, 16, 22, 30, 40],
-    hfa: [30, 50, 70, 90, 110],
-    scale: [0.6, 0.8, 1, 1.2, 1.5],
-    draw: [0.2, 0.3, 0.4, 0.5, 0.6],
-    goalExp: [0, 0.3, 0.6, 0.9, 1.2],
-    carry: [0.6, 0.7, 0.8, 0.9, 1],
+    k: [6, 8, 10, 12, 14, 16, 20, 24],
+    hfa: [30, 40, 50, 60, 70, 90],
+    scale: [0.8, 0.9, 1, 1.1, 1.2],
+    draw: [0.4, 0.5, 0.55, 0.6, 0.65, 0.7],
+    goalExp: [0, 0.3, 0.45, 0.6, 0.75, 0.9],
+    carry: [0.6, 0.7, 0.8, 0.85, 0.9, 1],
+    transfer: [0.2, 0.4, 0.6, 0.8, 1],
+    promoGap: [0, 40, 80, 120, 160, 200],
+    releGap: [0, 40, 80, 120, 160, 200],
+    newGap: [0, 30, 60, 90, 120, 160],
   };
   let bestElo = DEFAULT_FB_ELO;
   let bestEloLoss = eloLoss(bestElo);
@@ -549,17 +636,34 @@ export function tuneFootball(matches: FbMatch[], validationStart: string, testSt
     if (!improved) break;
   }
 
+  const poissonLoss = (cfg: PoissonConfig) => {
+    const wf = walkForward(train, { elo: bestElo, poisson: cfg }, { predictFrom: validationStart, refitDays: 28, sweeps: 30 });
+    const rows = wf.predictions.filter((p) => p.probs.poisson);
+    return rows.length > 0 ? mean(rows.map((p) => logLoss(p.probs.poisson as number[], p.outcome))) : Infinity;
+  };
+  const poissonSpace: { [K in keyof PoissonConfig]: number[] } = {
+    xi: [0.0012, 0.0018, 0.0024, 0.0032],
+    reg: [2, 4, 6, 10],
+    maxAgeDays: [1500],
+    eloPrior: [0, 0.05, 0.1, 0.15, 0.2],
+  };
   let bestPoisson = DEFAULT_POISSON;
-  let bestPoissonLoss = Infinity;
-  for (const xi of [0.0008, 0.0016, 0.0028]) {
-    for (const reg of [2, 6]) {
-      const cfg: PoissonConfig = { xi, reg, maxAgeDays: 1500 };
-      const loss = scoreOnly(train, { elo: bestElo, poisson: cfg }, validationStart, testStart, { refitDays: 28, sweeps: 30 }, ["poisson"]);
-      if (loss < bestPoissonLoss) {
-        bestPoissonLoss = loss;
-        bestPoisson = cfg;
+  let bestPoissonLoss = poissonLoss(bestPoisson);
+  for (let round = 0; round < 2; round++) {
+    let improved = false;
+    for (const key of Object.keys(poissonSpace) as Array<keyof PoissonConfig>) {
+      for (const value of poissonSpace[key]) {
+        if (value === bestPoisson[key]) continue;
+        const candidate = { ...bestPoisson, [key]: value };
+        const loss = poissonLoss(candidate);
+        if (loss < bestPoissonLoss - 1e-6) {
+          bestPoissonLoss = loss;
+          bestPoisson = candidate;
+          improved = true;
+        }
       }
     }
+    if (!improved) break;
   }
   return { elo: bestElo, poisson: bestPoisson };
 }
@@ -575,24 +679,20 @@ export interface FbBacktestReport {
   testStart: string;
   testEnd: string;
   nMatches: number;
+  /** Test matches dropped because a model input (odds or a fitted strength) was missing. */
+  excluded: number;
   models: ModelReport[];
   vsMarket: Record<string, { logLossDiff: number; lo: number; hi: number; rpsDiff: number }>;
   vsBaseline: Record<string, { logLossDiff: number; lo: number; hi: number }>;
   roi: Array<{ key: FbModelKey; threshold: number; bets: number; roi: number; lo: number; hi: number }>;
-  byLeague: Array<{ league: string; n: number; logLoss: Partial<Record<FbModelKey, number>> }>;
+  byLeague: Array<{ league: string; n: number; logLoss: Partial<Record<FbModelKey, number>>; accuracy: Partial<Record<FbModelKey, number>> }>;
 }
 
-function seasonOfDate(date: string): string {
-  const y = Number(date.slice(0, 4));
-  const m = Number(date.slice(5, 7));
-  const start = m >= 7 ? y : y - 1;
-  return `${start}/${String((start + 1) % 100).padStart(2, "0")}`;
-}
+const argmax = (p: number[]) => p.indexOf(Math.max(...p));
 
 export function buildFootballReport(predictions: FbPrediction[], testStart: string): FbBacktestReport {
-  const test = predictions.filter(
-    (p) => p.date >= testStart && FB_MODEL_KEYS.every((k) => p.probs[k] !== undefined),
-  );
+  const window = predictions.filter((p) => p.date >= testStart);
+  const test = window.filter((p) => FB_MODEL_KEYS.every((k) => p.probs[k] !== undefined));
   const models: ModelReport[] = FB_MODEL_KEYS.map((key) => {
     const scored = test.map((p) => ({ date: p.date, probs: p.probs[key] as number[], outcome: p.outcome }));
     const summary = summarise(scored, { ordered: true });
@@ -626,7 +726,7 @@ export function buildFootballReport(predictions: FbPrediction[], testStart: stri
   }
 
   const roi: FbBacktestReport["roi"] = [];
-  for (const key of ["ensemble", "market_aware"] as FbModelKey[]) {
+  for (const key of ["ensemble", "blend"] as FbModelKey[]) {
     for (const threshold of [0.02, 0.05, 0.1]) {
       const profits: number[] = [];
       for (const p of test) {
@@ -645,8 +745,11 @@ export function buildFootballReport(predictions: FbPrediction[], testStart: stri
   const byLeague = leagues.map(([league, rows]) => ({
     league,
     n: rows.length,
-    logLoss: Object.fromEntries(
-      FB_MODEL_KEYS.map((k) => [k, mean(rows.map((r) => logLoss(r.probs[k] as number[], r.outcome)))]),
+    logLoss: Object.fromEntries(FB_MODEL_KEYS.map((k) => [k, mean(rows.map((r) => logLoss(r.probs[k] as number[], r.outcome)))])) as Partial<
+      Record<FbModelKey, number>
+    >,
+    accuracy: Object.fromEntries(
+      FB_MODEL_KEYS.map((k) => [k, mean(rows.map((r) => (argmax(r.probs[k] as number[]) === r.outcome ? 1 : 0)))]),
     ) as Partial<Record<FbModelKey, number>>,
   }));
 
@@ -654,6 +757,7 @@ export function buildFootballReport(predictions: FbPrediction[], testStart: stri
     testStart,
     testEnd: test.length > 0 ? test[test.length - 1].date : testStart,
     nMatches: test.length,
+    excluded: window.length - test.length,
     models,
     vsMarket,
     vsBaseline,

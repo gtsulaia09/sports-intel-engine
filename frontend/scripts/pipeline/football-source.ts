@@ -1,21 +1,7 @@
-import type { FbFixture, FbMatch } from "../../src/lib/ml/football";
+import { FB_LEAGUES, type FbFixture, type FbMatch } from "../../src/lib/ml/football";
 import { fetchText, mapLimit, parseCsv, slug } from "./http";
 
-export const FOOTBALL_LEAGUES = [
-  { code: "E0", tier: 1 },
-  { code: "SP1", tier: 1 },
-  { code: "D1", tier: 1 },
-  { code: "I1", tier: 1 },
-  { code: "F1", tier: 1 },
-  { code: "E1", tier: 2 },
-  { code: "SP2", tier: 2 },
-  { code: "D2", tier: 2 },
-  { code: "I2", tier: 2 },
-  { code: "F2", tier: 2 },
-  { code: "N1", tier: 2 },
-  { code: "P1", tier: 2 },
-  { code: "B1", tier: 2 },
-] as const;
+export const FOOTBALL_LEAGUES = Object.keys(FB_LEAGUES).map((code) => ({ code, tier: FB_LEAGUES[code].tier }));
 
 function seasonCodes(now: Date): string[] {
   const y = now.getUTCMonth() >= 6 ? now.getUTCFullYear() : now.getUTCFullYear() - 1;
@@ -43,17 +29,25 @@ function odds(row: Record<string, string>, sets: string[][]): number[] | null {
   return null;
 }
 
+/**
+ * Closing benchmark: the market average closing line, present for every season from 2019/20 on. Pinnacle
+ * columns disappeared from the files during 2025/26, so preferring them (as before) silently switched the
+ * benchmark to a single soft bookmaker for recent matches.
+ */
 const CLOSE_SETS = [
-  ["PSCH", "PSCD", "PSCA"],
-  ["PPCH", "PPCD", "PPCA"],
   ["AvgCH", "AvgCD", "AvgCA"],
+  ["PSCH", "PSCD", "PSCA"],
   ["B365CH", "B365CD", "B365CA"],
 ];
-const OPEN_SETS = [
-  ["PSH", "PSD", "PSA"],
-  ["PPH", "PPD", "PPA"],
+/**
+ * Pre-match odds that are already published before kick-off. fixtures.csv carries the same "Avg" columns
+ * for upcoming games, so the backtest feeds the model exactly the kind of number production sees.
+ */
+const PRE_SETS = [
   ["AvgH", "AvgD", "AvgA"],
+  ["BbAvH", "BbAvD", "BbAvA"],
   ["B365H", "B365D", "B365A"],
+  ["PSH", "PSD", "PSA"],
 ];
 
 export interface FootballSource {
@@ -95,7 +89,7 @@ export async function loadFootball(now = new Date()): Promise<FootballSource> {
         hg,
         ag,
         oddsClose: odds(row, CLOSE_SETS),
-        oddsOpen: odds(row, OPEN_SETS),
+        oddsPre: odds(row, PRE_SETS),
       });
     }
   });
@@ -114,7 +108,7 @@ export async function loadFootball(now = new Date()): Promise<FootballSource> {
         league: row.Div,
         home: row.HomeTeam,
         away: row.AwayTeam,
-        odds: odds(row, OPEN_SETS),
+        odds: odds(row, PRE_SETS),
       });
     }
   } catch {

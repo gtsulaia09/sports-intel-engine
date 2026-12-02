@@ -27,8 +27,16 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
+      # Keep raw downloads between runs: immutable history is fetched once instead of ~1,500 requests
+      # every six hours (bursts that ESPN throttles, which is how tennis history silently went missing).
+      - uses: actions/cache@v4
+        with:
+          path: frontend/.cache/pipeline
+          key: pipeline-cache-${{ github.run_id }}
+          restore-keys: pipeline-cache-
       - run: npm run data:refresh
       - run: npm run check:i18n
+      - run: npm test
       - name: Commit refreshed artifacts and ledger
         working-directory: .
         run: |

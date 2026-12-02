@@ -32,6 +32,16 @@ export interface EventContext {
   topScores?: Array<{ home: number; away: number; p: number }>;
 }
 
+export type PickTier = "strong" | "lean" | "none";
+
+export interface EventPick {
+  /** Index into `probs` of the most likely outcome. */
+  outcome: number;
+  p: number;
+  /** "none" means the forecast is too close to call and is shown as a toss-up, not as a pick. */
+  tier: PickTier;
+}
+
 export interface EventRecord {
   id: string;
   sport: SportId;
@@ -45,6 +55,7 @@ export interface EventRecord {
   probs: number[];
   modelProbs: Record<string, number[]>;
   market?: MarketInfo;
+  pick: EventPick;
   context: EventContext;
   result?: { homeScore: number; awayScore: number; outcome: number };
   retrospective: boolean;
@@ -85,6 +96,19 @@ export interface RoiRow {
   hi: number;
 }
 
+export interface TierStat {
+  n: number;
+  coverage: number;
+  hitRate: number;
+}
+
+export interface TierReport {
+  thresholds: { strong: number; lean: number };
+  targets: { strong: number; lean: number };
+  chosenOn: { from: string; to: string; n: number };
+  test: { strong: TierStat; lean: TierStat; none: TierStat; picks: TierStat; all: TierStat };
+}
+
 export interface SportReport {
   id: string;
   sport: SportId;
@@ -101,6 +125,12 @@ export interface SportReport {
   vsMarket?: Record<string, Interval>;
   roi?: RoiRow[];
   byCompetition: Array<{ id: string; n: number; logLoss: Record<string, number>; accuracy?: Record<string, number> }>;
+  /** Confidence tiers of the champion: thresholds chosen before the test window, scored on it. */
+  tiers: TierReport;
+  /** Test-window matches left out because a scored model had no forecast (e.g. missing odds). */
+  excluded: number;
+  /** Market used as the benchmark, if any. */
+  marketBenchmark?: "closing" | "pregame";
 }
 
 export interface RatingRow {
