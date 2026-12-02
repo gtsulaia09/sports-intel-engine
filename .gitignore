@@ -27,3 +27,6 @@ frontend/out/
 logs/
 tmp/
 .DS_Store
+
+# Pipeline cache
+frontend/.cache/
