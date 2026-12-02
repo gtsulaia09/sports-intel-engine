@@ -17,6 +17,12 @@ export const en = {
   "nav.close": "Close",
 
   "shell.updated": "Data updated {time}",
+  "shell.update": "Update",
+  "shell.updating": "Updating…",
+  "shell.updateQueued": "Queued",
+  "shell.updateFailed": "Update failed",
+  "shell.updateHint": "Download the latest results and rebuild the forecasts.",
+  "shell.updateReloadHint": "Reload the latest published data.",
   "shell.noData": "No data yet — run the data pipeline",
   "shell.standard.title": "No-leakage standard",
   "shell.standard.body":
@@ -452,7 +458,7 @@ export const en = {
   "data.limit.6": "The forward ledger is young; judge the models on the backtest until it has hundreds of settled forecasts.",
   "data.refresh.title": "Refreshing the data",
   "data.refresh.body":
-    "A scheduled GitHub Actions workflow re-runs the pipeline, commits the new artifacts and extends the ledger. You can also run it yourself:",
+    "A scheduled GitHub Actions workflow re-runs the pipeline, commits the new artifacts and extends the ledger. Update in the header does the same thing on a local server. You can also run it yourself:",
   "data.free": "All sources are free and keyless. The platform has no paid dependencies.",
 } as const;
 

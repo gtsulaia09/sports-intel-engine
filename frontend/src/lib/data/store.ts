@@ -1,21 +1,37 @@
-import { readFileSync } from "node:fs";
+import { readFileSync, statSync } from "node:fs";
 import path from "node:path";
 import type { EventRecord, LedgerEntry, MarketsFile, MetaFile, RatingRow, SportReport } from "./types";
 
 const DATA_DIR = path.join(process.cwd(), "data");
 
-const cache = new Map<string, unknown>();
+interface CacheEntry {
+  mtimeMs: number;
+  value: unknown;
+}
+
+const cache = new Map<string, CacheEntry>();
 
 function load<T>(relative: string, fallback: T): T {
-  if (cache.has(relative)) return cache.get(relative) as T;
-  let value: T = fallback;
+  const file = path.join(DATA_DIR, relative);
+  let mtimeMs = -1;
   try {
-    value = JSON.parse(readFileSync(path.join(DATA_DIR, relative), "utf8")) as T;
+    mtimeMs = statSync(file).mtimeMs;
   } catch {
-    value = fallback;
+    return fallback;
   }
-  cache.set(relative, value);
-  return value;
+  const hit = cache.get(relative);
+  if (hit && hit.mtimeMs === mtimeMs) return hit.value as T;
+  try {
+    const value = JSON.parse(readFileSync(file, "utf8")) as T;
+    cache.set(relative, { mtimeMs, value });
+    return value;
+  } catch {
+    return (hit?.value as T | undefined) ?? fallback;
+  }
+}
+
+export function clearDataCache(): void {
+  cache.clear();
 }
 
 export function getEvents(): EventRecord[] {
