@@ -627,17 +627,18 @@ export function buildFootballReport(predictions: FbPrediction[], testStart: stri
 
   const roi: FbBacktestReport["roi"] = [];
   for (const key of ["ensemble", "market_aware"] as FbModelKey[]) {
-    const threshold = 0.05;
-    const profits: number[] = [];
-    for (const p of test) {
-      if (!p.oddsClose) continue;
-      const probs = p.probs[key] as number[];
-      for (let k = 0; k < 3; k++) {
-        if (probs[k] * p.oddsClose[k] - 1 > threshold) profits.push(p.outcome === k ? p.oddsClose[k] - 1 : -1);
+    for (const threshold of [0.02, 0.05, 0.1]) {
+      const profits: number[] = [];
+      for (const p of test) {
+        if (!p.oddsClose) continue;
+        const probs = p.probs[key] as number[];
+        for (let k = 0; k < 3; k++) {
+          if (probs[k] * p.oddsClose[k] - 1 > threshold) profits.push(p.outcome === k ? p.oddsClose[k] - 1 : -1);
+        }
       }
+      const ci = bootstrapMeanCi(profits, 1000, 23);
+      roi.push({ key, threshold, bets: profits.length, roi: ci.mean, lo: ci.lo, hi: ci.hi });
     }
-    const ci = bootstrapMeanCi(profits, 1000, 23);
-    roi.push({ key, threshold, bets: profits.length, roi: ci.mean, lo: ci.lo, hi: ci.hi });
   }
 
   const leagues = [...groupBy(test, (p) => p.league).entries()].sort((a, b) => a[0].localeCompare(b[0]));
