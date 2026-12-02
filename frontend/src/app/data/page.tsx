@@ -40,7 +40,7 @@ export default async function DataPage() {
                   {s.firstDate} → {s.lastDate}
                 </td>
                 <td className={`${td} tabular-nums`}>{formatInt(s.upcoming, locale)}</td>
-                <td className={`${td} whitespace-nowrap text-xs text-slate-400`}>{formatDateTime(s.fetchedAt, locale)} UTC</td>
+                <td className={`${td} whitespace-nowrap text-xs text-slate-400`}>{formatDateTime(s.fetchedAt, locale)}</td>
               </tr>
             ))}
           </tbody>

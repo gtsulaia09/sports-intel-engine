@@ -9,7 +9,7 @@ import { WhatIfPanel } from "@/components/WhatIfPanel";
 import { Badge, Card, Hint, PageTitle, Table, td, th, tr } from "@/components/ui";
 import { compName, modelName, outcomeLabels, reportName } from "@/lib/data/labels";
 import { getEvent, getLedger, getMarkets, getReports } from "@/lib/data/store";
-import { formatNum, formatOdds, formatPct, formatSigned } from "@/lib/i18n/format";
+import { formatDateTime, formatNum, formatOdds, formatPct, formatSigned } from "@/lib/i18n/format";
 import { getI18n } from "@/lib/i18n/server";
 
 export default async function EventPage({ params }: { params: Promise<{ id: string }> }) {
@@ -262,7 +262,7 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
         {ledgerEntry ? (
           <div className="mt-2 space-y-1 text-sm text-slate-300">
             <p>
-              {t("event.ledger.locked", { when: ledgerEntry.lockedAtUtc.replace("T", " ").slice(0, 16) + " UTC" })}
+              {t("event.ledger.locked", { when: formatDateTime(ledgerEntry.lockedAtUtc, locale) })}
             </p>
             <p className="break-all font-mono text-xs text-slate-500">SHA-256: {ledgerEntry.hash}</p>
             <Link href="/ledger" className="text-sky-300 hover:text-sky-200">

@@ -22,7 +22,10 @@ export function formatInt(value: number, locale: Locale): string {
   return new Intl.NumberFormat(TAG[locale]).format(Math.round(value));
 }
 
-export function formatDateTime(iso: string, locale: Locale, timeZone = "UTC"): string {
+/** All times shown to users are Tbilisi time (UTC+4, no daylight saving). */
+export const APP_TIME_ZONE = "Asia/Tbilisi";
+
+export function formatDateTime(iso: string, locale: Locale, timeZone = APP_TIME_ZONE): string {
   return new Intl.DateTimeFormat(TAG[locale], {
     day: "2-digit",
     month: "short",
@@ -30,6 +33,7 @@ export function formatDateTime(iso: string, locale: Locale, timeZone = "UTC"): s
     minute: "2-digit",
     hourCycle: "h23",
     timeZone,
+    timeZoneName: "shortOffset",
   }).format(new Date(iso));
 }
 

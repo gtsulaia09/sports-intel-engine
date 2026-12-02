@@ -19,7 +19,7 @@ export default async function RootLayout({ children }: Readonly<{ children: Reac
   const { locale, t } = await getI18n();
   const meta = getMeta();
   const updatedLabel = meta.generatedAt
-    ? t("shell.updated", { time: `${formatDateTime(meta.generatedAt, locale)} UTC` })
+    ? t("shell.updated", { time: formatDateTime(meta.generatedAt, locale) })
     : t("shell.noData");
   return (
     <html lang={locale} className="dark">
