@@ -54,21 +54,31 @@ tier's hit rate and coverage on the untouched test window.
 
 ## Football match events
 
-Evaluated with the same walk-forward as 1X2 (test window from 2023-08-01); see the Match events page.
+Laid out like a bookmaker's market list and evaluated with the same walk-forward as 1X2 (test window from
+2023-08-01); see the Match events page and `docs/MATCH_EVENTS.md`.
 
-- **Goals** (over/under 1.5, 2.5, 3.5; both teams to score; half-time/full-time): two Dixon–Coles score
-  grids per match, one from the statistical goal model and one from goal rates *implied by the pre-match 1X2
-  and over/under 2.5 odds* (solved by Newton's method). HT/FT treats the halves as independent Poisson
-  processes using the league's walk-forward first-half share of goals. A calibrated stack combines the two
-  grids and the league base rate.
-- **Corners, yellow cards, shots, shots on target, fouls**: per-league, time-decayed for/against strengths for
-  each statistic, fitted like the goal model (decay and shrinkage tuned per statistic before the test window).
-  Totals follow a negative binomial whose dispersion is estimated walk-forward. Yellow cards get a shrunk
-  referee multiplier where the source names referees (English leagues). Each over/under line is calibrated
-  against the league base rate.
-- **Red cards**: probability of at least one red card, scaled from expected yellows and the league rate.
-- **Picks**: a line is a pick only when it beats the league base rate for that side by at least 5 points and clears its own strong/lean threshold (targets 75% / 65%), chosen before the test window. Results: `docs/MATCH_EVENTS.md`.
-- **Not modelled**: throw-ins, offsides and possession — no free source publishes them for these leagues.
+- **Full line ladders.** Every statistic is priced at every line a bookmaker typically lists, for the match
+  total, each team and the handicap: goals 0.5–8.5 (teams 0.5–4.5, handicap −3.5…+3.5), 1st/2nd-half goals,
+  corners 4.5–15.5, cards (yellow + red) 0.5–8.5, fouls 15.5–32.5, shots on target 4.5–16.5, shots 16.5–38.5.
+  Each match has full probability distributions, so the probability and fair odds of any of these lines can
+  be compared with a bookmaker's price for the same line.
+- **Goals**: two Dixon–Coles score grids per match, one from the statistical goal model and one from goal rates
+  implied by the pre-match 1X2 and over/under 2.5 odds. Halves split each team's goals with the league's
+  walk-forward first-half share. Specials: both teams to score (full match and 1st half), odd/even, win to nil,
+  1st- and 2nd-half result, HT/FT, 3-way handicaps (±1, ±2); double chance and draw no bet come from the 1X2
+  forecast.
+- **Corners, cards, fouls, shots on target, shots**: per-league, time-decayed for/against strengths per team
+  (decay and shrinkage tuned per statistic before the test window), negative-binomial distributions for each
+  team and the total (dispersion estimated walk-forward), and a referee multiplier for cards where the source
+  names referees. Specials: most corners/cards/fouls/shots/shots on target, corner 3-way handicap, corners
+  odd/even and range, red card (match and each team).
+- **Calibration**: one calibrated stack per ladder or special combines the model with the league base rate
+  (and, for goals, the odds-implied grid), refitted monthly on earlier forecasts.
+- **Picks**: per ladder or special, only the line/outcome that beats the league base rate for that side by at
+  least 5 points can be a pick, graded with that market's own thresholds (targets 75% / 65%) chosen before the
+  test window.
+- **Not modelled** (no free data column): offsides, throw-ins, goal kicks, half-specific corners/cards/fouls,
+  first/last events, goal timing, player markets.
 
 ## Not modelled
 

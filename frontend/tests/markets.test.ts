@@ -1,7 +1,16 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
 import { scoreGrid, type FbMatch } from "../src/lib/ml/football";
-import { goalMarkets, impliedLambdas, overProbability, walkForwardMarkets } from "../src/lib/ml/football-markets";
+import {
+  LADDERS,
+  bestLadderPick,
+  countPmf,
+  goalDistributions,
+  goalMarketProbs,
+  impliedLambdas,
+  overOf,
+  walkForwardMarkets,
+} from "../src/lib/ml/football-markets";
 import { seededRandom } from "../src/lib/ml/math";
 
 test("implied goal rates recover the rates behind fair 1X2 and over/under prices", () => {
@@ -13,22 +22,35 @@ test("implied goal rates recover the rates behind fair 1X2 and over/under prices
   assert.ok(Math.abs(l[0] - 1.7) < 0.02 && Math.abs(l[1] - 1.05) < 0.02, `got ${l}`);
 });
 
-test("goal markets are proper distributions and HT/FT agrees with the full-time result", () => {
-  const m = goalMarkets(1.5, 1.2, 0, 0.45);
-  for (const id of ["goals_1.5", "goals_2.5", "goals_3.5", "btts", "htft"]) {
-    assert.ok(Math.abs(m[id].reduce((a, b) => a + b, 0) - 1) < 1e-9, id);
+test("goal ladders and specials are proper, monotone and consistent with the score grid", () => {
+  const m = goalMarketProbs(goalDistributions(1.5, 1.2, 0, 0.45));
+  const total = m.ladders["goals.total"];
+  for (let k = 1; k < total.length; k++) assert.ok(total[k] < total[k - 1], "P(over) falls as the line rises");
+  for (const id of ["btts", "htft", "result.1h", "result.2h", "goals.h3@-1"]) {
+    assert.ok(Math.abs(m.singles[id].reduce((a, b) => a + b, 0) - 1) < 1e-6, id);
   }
   const g = scoreGrid(1.5, 1.2, 0);
-  const ftHome = m.htft[0] + m.htft[3] + m.htft[6];
+  const ftHome = m.singles.htft[0] + m.singles.htft[3] + m.singles.htft[6];
   assert.ok(Math.abs(ftHome - g.pHome) < 0.005, `${ftHome} vs ${g.pHome}`);
-  assert.ok(m["goals_1.5"][0] > m["goals_2.5"][0] && m["goals_2.5"][0] > m["goals_3.5"][0]);
+  // Handicap ladder: home −0.5 is a home win, home +0.5 is "home or draw".
+  const hcp = LADDERS.find((l) => l.id === "goals.hcp");
+  assert.ok(hcp);
+  assert.ok(Math.abs(m.ladders["goals.hcp"][hcp.lines.indexOf(-0.5)] - g.pHome) < 1e-6);
+  assert.ok(Math.abs(m.ladders["goals.hcp"][hcp.lines.indexOf(0.5)] - (g.pHome + g.pDraw)) < 1e-6);
 });
 
-test("negative-binomial over probability reduces to Poisson and is monotone in the line", () => {
-  assert.ok(Math.abs(overProbability(10, 1, 9.5) - overProbability(10, 1.0001, 9.5)) < 1e-3);
-  assert.ok(overProbability(10, 1.4, 8.5) > overProbability(10, 1.4, 9.5));
-  // Over-dispersion fattens both tails: a high line becomes more likely.
-  assert.ok(overProbability(10, 1.6, 14.5) > overProbability(10, 1, 14.5));
+test("count distributions: negative binomial reduces to Poisson, is monotone and fattens tails", () => {
+  assert.ok(Math.abs(overOf(countPmf(10, 1), 9.5) - overOf(countPmf(10, 1.0001), 9.5)) < 1e-3);
+  assert.ok(overOf(countPmf(10, 1.4), 8.5) > overOf(countPmf(10, 1.4), 9.5));
+  assert.ok(overOf(countPmf(10, 1.6), 14.5) > overOf(countPmf(10, 1), 14.5));
+});
+
+test("ladder picks need a real edge over the base rate", () => {
+  assert.equal(bestLadderPick([0.9, 0.6], [0.88, 0.58]), null);
+  const pk = bestLadderPick([0.9, 0.7, 0.3], [0.85, 0.55, 0.4]);
+  assert.ok(pk);
+  assert.equal(pk.index, 1);
+  assert.equal(pk.side, 0);
 });
 
 function history(): FbMatch[] {
@@ -88,23 +110,25 @@ function history(): FbMatch[] {
 test("event markets: a forecast never depends on its own or any later statistics", () => {
   const matches = history();
   const goals = new Map(matches.map((m) => [m.id, { lambdas: [1.5, 1.1] as [number, number], rho: -0.05 }]));
-  const opts = { predictFrom: "2019-01-01" };
+  const target = matches[matches.length - 400];
+  const opts = { predictFrom: "2019-01-01", testStart: "2020-06-01", keepFrom: target.date };
   const base = walkForwardMarkets(matches, goals, opts);
-  const rows = base.rows.get("corners_9.5") ?? [];
-  const target = rows[rows.length - 200];
-  assert.ok(target);
-  assert.ok((base.state.pools.get("corners_9.5")?.noOdds.pool.n ?? 0) > 0, "pool was fitted");
+  assert.ok((base.state.pools.get("corners.total")?.noOdds.pool.n ?? 0) > 0, "calibration pool was fitted");
   const altered = matches.map((m) =>
     m.date >= target.date && m.stats
-      ? { ...m, hg: m.ag + 2, ag: 0, stats: { ...m.stats, corners: [m.stats.corners[0] + 9, 0] as [number, number], yellows: [6, 6] as [number, number] } }
+      ? {
+          ...m,
+          hg: m.ag + 2,
+          ag: 0,
+          ht: [0, 0] as [number, number],
+          stats: { ...m.stats, corners: [m.stats.corners[0] + 9, 0] as [number, number], yellows: [6, 6] as [number, number], reds: [1, 1] as [number, number] },
+        }
       : m,
   );
   const again = walkForwardMarkets(altered, goals, opts);
-  for (const id of ["corners_9.5", "yellows_4.5", "goals_2.5", "htft", "reds_any"]) {
-    const before = (base.rows.get(id) ?? []).find((r) => r.id === target.id);
-    const after = (again.rows.get(id) ?? []).find((r) => r.id === target.id);
-    assert.ok(before && after, id);
-    assert.deepEqual(after.blend, before.blend, `${id} forecast changed when future data changed`);
-    assert.deepEqual(after.model, before.model, `${id} model changed when future data changed`);
-  }
+  const before = base.recent.get(target.id);
+  const after = again.recent.get(target.id);
+  assert.ok(before && after);
+  assert.deepEqual(after.forecast.ladders, before.forecast.ladders, "ladder forecasts changed when future data changed");
+  assert.deepEqual(after.forecast.singles, before.forecast.singles, "special forecasts changed when future data changed");
 });

@@ -18,21 +18,29 @@ export interface MarketInfo {
 }
 
 export interface MarketPick {
+  /** Ladder id (e.g. "corners.total") or special id (e.g. "corners.most"). */
   market: string;
+  /** Ladder line; absent for specials. */
+  line?: number;
+  /** Ladders: 0 = over / home covers, 1 = under / away covers. Specials: outcome index. */
   outcome: number;
   p: number;
   tier: "strong" | "lean";
 }
 
-/** Football match-event forecasts (goals, cards, corners, shots, fouls, HT/FT). */
+/** Football match-event forecasts, laid out like a bookmaker's market list. */
 export interface EventMarkets {
-  /** Market id -> calibrated outcome probabilities, e.g. "corners_9.5" -> [over, under]. */
-  probs: Record<string, number[]>;
+  /** Ladder id -> calibrated P(over) for each line of that ladder (handicaps: P(home covers)). */
+  ladders: Record<string, number[]>;
+  /** Special id -> outcome probabilities. */
+  singles: Record<string, number[]>;
   /** Statistic -> expected [home, away] count. */
   expected: Record<string, [number, number]>;
-  /** Market lines whose probability clears that market's backtested confidence threshold. */
+  /** Strong/lean picks, at most one per ladder or special. */
   picks: MarketPick[];
-  /** Outcome index per market for finished matches. */
+  /** Finished matches: realised ladder values (counts, or home − away for handicaps). */
+  values?: Record<string, number>;
+  /** Finished matches: realised outcome index per special. */
   outcomes?: Record<string, number>;
 }
 
@@ -205,37 +213,56 @@ export interface LedgerEntry {
   };
 }
 
-export interface MarketScore {
+export interface MarketAcc {
+  n: number;
   logLoss: number;
+  baseLogLoss: number;
   brier: number;
+  baseBrier: number;
   hitRate: number;
+  baseHitRate: number;
 }
 
-export interface MarketReportRecord {
+export interface LadderDefRecord {
   id: string;
-  family: string;
-  line?: number;
-  outcomes: string[];
-  n: number;
-  blend: MarketScore;
-  model: MarketScore;
-  baseline: MarketScore;
-  implied?: MarketScore & { n: number };
-  closing?: MarketScore & { n: number; blendOnSame: MarketScore };
+  stat: string;
+  side: "total" | "home" | "away" | "hcp";
+  lines: number[];
+}
+
+export interface LadderReportRecord {
+  id: string;
+  stat: string;
+  side: "total" | "home" | "away" | "hcp";
+  lines: Array<{ line: number } & MarketAcc>;
+  all: MarketAcc;
+  main: MarketAcc;
   vsBaseline: Interval;
+  tiers: TierReport;
   mae?: { model: number; baseline: number; n: number };
+  closing?: { n: number; logLoss: number; blendLogLoss: number };
+}
+
+export interface SingleReportRecord {
+  id: string;
+  group: string;
+  outcomes: string[];
+  summary: MarketAcc;
+  vsBaseline: Interval;
   tiers: TierReport | null;
-  leagues: string[];
 }
 
 export interface MarketsFile {
   testStart: string;
   testEnd: string;
   tierFrom: string;
-  markets: MarketReportRecord[];
-  /** football-data.co.uk columns behind each market family. */
+  ladderDefs: LadderDefRecord[];
+  singleDefs: Array<{ id: string; group: string; outcomes: string[] }>;
+  ladders: LadderReportRecord[];
+  singles: SingleReportRecord[];
+  /** football-data.co.uk columns behind each group of markets. */
   sources: Record<string, { columns: string[]; benchmark?: string[] }>;
-  /** Markets that were requested but have no real free data source. */
+  /** Bookmaker markets with no free data source. */
   unavailable: string[];
   statConfig: Record<string, { xi: number; reg: number }>;
 }

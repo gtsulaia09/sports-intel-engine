@@ -36,18 +36,43 @@ export function sportOfReport(reportId: string): SportId {
   return reportId === "football" ? "football" : reportId === "tennis" ? "tennis" : "basketball";
 }
 
-/** "corners_9.5" -> "Corners over/under 9.5" (decimal separator follows the locale). */
-export function marketName(t: Translator, locale: Locale, id: string): string {
-  const cut = id.lastIndexOf("_");
-  const family = cut > 0 && /\d/.test(id.slice(cut + 1)) ? id.slice(0, cut) : id === "reds_any" ? "reds" : id;
-  const line = cut > 0 && /\d/.test(id.slice(cut + 1)) ? Number(id.slice(cut + 1)) : null;
-  return t(`market.${family}` as MessageKey, line === null ? undefined : { line: formatNum(line, locale, 1) });
+const signed = (x: number, locale: Locale) => `${x > 0 ? "+" : x < 0 ? "−" : ""}${formatNum(Math.abs(x), locale, Number.isInteger(x) ? 0 : 1)}`;
+
+export function statName(t: Translator, stat: string): string {
+  return t(`stat.${stat}` as MessageKey);
 }
 
-export function marketOutcome(t: Translator, key: string): string {
+export function groupName(t: Translator, group: string): string {
+  return t(`group.${group}` as MessageKey);
+}
+
+export function unavailableName(t: Translator, key: string): string {
+  return t(`unavailable.${key}` as MessageKey);
+}
+
+export function outcomeName(t: Translator, key: string): string {
   return t(`mo.${key}` as MessageKey);
 }
 
-export function familyName(t: Translator, family: string): string {
-  return t(`family.${family}` as MessageKey);
+/** "Corners: total", "Sociedad: corners", "Corners: handicap". */
+export function ladderTitle(t: Translator, def: { stat: string; side: string }, home: string, away: string): string {
+  const stat = statName(t, def.stat);
+  if (def.side === "total") return t("ladder.total", { stat });
+  if (def.side === "hcp") return t("ladder.hcp", { stat });
+  return t("ladder.team", { team: def.side === "home" ? home : away, stat: stat.toLowerCase() });
+}
+
+/** Label for one side of a ladder line: "Over 9.5" / "Under 9.5", or "Sociedad +1.5" / "Real Madrid −1.5" for handicaps. */
+export function ladderSide(t: Translator, locale: Locale, side: string, line: number, outcome: number, home: string, away: string): string {
+  if (side === "hcp") return outcome === 0 ? `${home} ${signed(line, locale)}` : `${away} ${signed(-line, locale)}`;
+  return `${outcomeName(t, outcome === 0 ? "over" : "under")} ${formatNum(line, locale, 1)}`;
+}
+
+export function singleTitle(t: Translator, locale: Locale, id: string, home: string, away: string): string {
+  const h3 = /^(goals|corners)\.h3@([+-]\d+)$/.exec(id);
+  if (h3) {
+    const n = Number(h3[2]);
+    return t(h3[1] === "goals" ? "single.h3" : "single.corners.h3", { team: home, handicap: signed(n, locale) });
+  }
+  return t(`single.${id}` as MessageKey, { home, away });
 }

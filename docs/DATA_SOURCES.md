@@ -15,8 +15,9 @@ than inventing rows or silently shipping stale ratings.
 
 ## Known gaps
 
-- No free source publishes throw-ins (or offsides and possession) for these leagues, so those markets are not
-  forecast. Nothing is estimated from proxies.
+- No free source publishes offsides, throw-ins, goal kicks, half-time corners/cards/fouls, event timing or
+  player statistics for these leagues, so bookmaker markets built on them are not forecast. Nothing is
+  estimated from proxies. "Cards" markets count yellow + red cards (`HY+HR`, `AY+AR`).
 - No free historical odds were found for EuroLeague or tennis, so those models are compared with a base-rate
   baseline only.
 - No free, reliable injury or lineup feed; the event page has a what-if rating panel for manual adjustment.

@@ -2,7 +2,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import { ArrowLeft, Lock } from "lucide-react";
 import { LocalTime } from "@/components/LocalTime";
-import { MatchEvents } from "@/components/MatchEvents";
+import { MarketBoard, type TierHits } from "@/components/MarketBoard";
 import { PickBadge } from "@/components/PickBadge";
 import { ProbBar } from "@/components/ProbBar";
 import { WhatIfPanel } from "@/components/WhatIfPanel";
@@ -26,6 +26,16 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
   const modelOrder = ["baseline", "elo", "poisson", "logistic", "ensemble", "market_pre", "market", "blend"].filter((k) => event.modelProbs[k]);
   const sideNames = event.sport === "football" ? [event.home, t("outcome.draw"), event.away] : [event.home, event.away];
   const tierStat = report?.tiers.test[event.pick.tier];
+  const marketsFile = event.sport === "football" ? getMarkets() : null;
+  const tierHits: Record<string, TierHits> = {};
+  for (const m of [...(marketsFile?.ladders ?? []), ...(marketsFile?.singles ?? [])]) {
+    const tiers = m.tiers;
+    if (!tiers) continue;
+    tierHits[m.id] = {
+      strong: tiers.test.strong.n > 0 ? tiers.test.strong.hitRate : null,
+      lean: tiers.test.lean.n > 0 ? tiers.test.lean.hitRate : null,
+    };
+  }
   const isUpcoming = event.status === "upcoming";
   const eloProbs = event.modelProbs.elo;
 
@@ -163,7 +173,17 @@ export default async function EventPage({ params }: { params: Promise<{ id: stri
         </Card>
       </div>
 
-      {ctx.markets && <MatchEvents markets={ctx.markets} report={getMarkets()} home={event.home} away={event.away} t={t} locale={locale} />}
+      {ctx.markets && marketsFile && (
+        <MarketBoard
+          markets={ctx.markets}
+          ladderDefs={marketsFile.ladderDefs}
+          singleDefs={marketsFile.singleDefs}
+          tierHits={tierHits}
+          home={event.home}
+          away={event.away}
+          matchProbs={event.probs}
+        />
+      )}
 
       <Card>
         <h2 className="mb-3 text-base font-semibold text-white">{t("event.models")}</h2>

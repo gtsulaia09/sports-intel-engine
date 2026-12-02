@@ -142,9 +142,14 @@ async function main() {
       `${o.report.id.padEnd(11)} test n=${o.report.nMatches} champion=${o.report.champion} logLoss=${champ?.logLoss.toFixed(4)} acc=${champ?.accuracy.toFixed(3)} strong=${t.strong.hitRate.toFixed(3)}@${t.strong.coverage.toFixed(2)} picks=${t.picks.hitRate.toFixed(3)}@${t.picks.coverage.toFixed(2)} upcoming=${o.events.filter((e) => e.status === "upcoming").length}`,
     );
   }
-  for (const m of football.markets?.markets ?? []) {
+  for (const l of football.markets?.ladders ?? []) {
     console.log(
-      `  ${m.id.padEnd(18)} n=${m.n} logLoss=${m.blend.logLoss.toFixed(4)} (base ${m.baseline.logLoss.toFixed(4)}) hit=${(m.blend.hitRate * 100).toFixed(1)}% (base ${(m.baseline.hitRate * 100).toFixed(1)}%)`,
+      `  ${l.id.padEnd(22)} lines logLoss=${l.all.logLoss.toFixed(4)} (base ${l.all.baseLogLoss.toFixed(4)}) main-line hit=${(l.main.hitRate * 100).toFixed(1)}% (base ${(l.main.baseHitRate * 100).toFixed(1)}%) strong=${(l.tiers.test.strong.hitRate * 100).toFixed(1)}%@${(l.tiers.test.strong.coverage * 100).toFixed(0)}%`,
+    );
+  }
+  for (const sg of football.markets?.singles ?? []) {
+    console.log(
+      `  ${sg.id.padEnd(22)} logLoss=${sg.summary.logLoss.toFixed(4)} (base ${sg.summary.baseLogLoss.toFixed(4)}) hit=${(sg.summary.hitRate * 100).toFixed(1)}% (base ${(sg.summary.baseHitRate * 100).toFixed(1)}%)`,
     );
   }
   if (notes.length) console.log("notes:", notes.join("; "));

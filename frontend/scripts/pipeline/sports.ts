@@ -21,13 +21,17 @@ import {
   type FbTuning,
 } from "../../src/lib/ml/football";
 import {
+  LADDERS,
   MARKET_SOURCES,
+  SINGLES,
+  UNAVAILABLE_MARKETS,
+  bestLadderPick,
+  bestSinglePick,
   buildMarketReports,
   marketForecast,
-  beatsBaseRate,
   tuneStatConfig,
   walkForwardMarkets,
-  type MarketReport,
+  type MarketForecast,
   type StatConfig,
   type StatKey,
 } from "../../src/lib/ml/football-markets";
@@ -70,20 +74,44 @@ export interface SportOutput {
   markets?: MarketsFile;
 }
 
+const r4 = (x: number) => Math.round(x * 1e4) / 1e4;
+
 /**
- * Strong/lean picks among a match's event markets, using each market's own backtested thresholds and the
- * same "beats the league base rate" rule the thresholds were scored with.
+ * Event-market payload for one match: calibrated ladders and specials plus at most one pick per ladder or
+ * special — the line/outcome that beats the league base rate the most, graded with that market's own
+ * thresholds (chosen before the test window).
  */
-function marketPicks(probs: Record<string, number[]>, baseline: Record<string, number[]>, reports: MarketReport[]): MarketPick[] {
+function eventMarkets(fc: MarketForecast, files: MarketsFile, finished?: { values: Record<string, number>; outcomes: Record<string, number> }): EventMarkets {
   const picks: MarketPick[] = [];
-  for (const r of reports) {
-    const p = probs[r.id];
-    const base = baseline[r.id];
-    if (!p || !base || !r.tiers || !beatsBaseRate(p, base)) continue;
-    const pk = pickOf(p, r.tiers.thresholds);
-    if (pk.tier !== "none") picks.push({ market: r.id, outcome: pk.outcome, p: pk.p, tier: pk.tier });
+  const thresholds = new Map<string, { strong: number; lean: number }>();
+  for (const l of files.ladders) thresholds.set(l.id, l.tiers.thresholds);
+  for (const sg of files.singles) if (sg.tiers) thresholds.set(sg.id, sg.tiers.thresholds);
+  for (const l of LADDERS) {
+    const over = fc.ladders[l.id];
+    const thr = thresholds.get(l.id);
+    if (!over || !thr) continue;
+    const pk = bestLadderPick(over, fc.baseLadders[l.id]);
+    if (!pk) continue;
+    const tier = pickOf([pk.p, 1 - pk.p], thr).tier;
+    if (tier !== "none") picks.push({ market: l.id, line: l.lines[pk.index], outcome: pk.side, p: r4(pk.p), tier });
   }
-  return picks.sort((a, b) => b.p - a.p);
+  for (const sg of SINGLES) {
+    const p = fc.singles[sg.id];
+    const thr = thresholds.get(sg.id);
+    if (!p || !thr) continue;
+    const pk = bestSinglePick(p, fc.baseSingles[sg.id]);
+    if (!pk) continue;
+    const tier = pickOf([pk.p, 1 - pk.p], thr).tier;
+    if (tier !== "none") picks.push({ market: sg.id, outcome: pk.outcome, p: r4(pk.p), tier });
+  }
+  picks.sort((a, b) => (a.tier === b.tier ? b.p - a.p : a.tier === "strong" ? -1 : 1));
+  return {
+    ladders: Object.fromEntries(Object.entries(fc.ladders).map(([k, v]) => [k, v.map(r4)])),
+    singles: Object.fromEntries(Object.entries(fc.singles).map(([k, v]) => [k, v.map(r4)])),
+    expected: Object.fromEntries(Object.entries(fc.expected).map(([k, v]) => [k, [r4((v as number[])[0]), r4((v as number[])[1])]])) as Record<string, [number, number]>,
+    picks,
+    ...(finished ? { values: finished.values, outcomes: finished.outcomes } : {}),
+  };
 }
 
 export function ukToUtc(date: string, time: string): string {
@@ -176,33 +204,23 @@ export function runFootball(src: FootballInput, ctx: RunContext): SportOutput {
   const goals = new Map(
     wf.predictions.filter((p) => p.lambdas && p.rho !== null).map((p) => [p.id, { lambdas: p.lambdas as [number, number], rho: p.rho as number }]),
   );
-  const mw = walkForwardMarkets(matches, goals, { predictFrom: validationStart, statConfig });
-  const marketReports = buildMarketReports(mw, testStart, tierFrom);
-  const marketById = new Map<string, EventMarkets>();
-  const baselineById = new Map<string, Record<string, number[]>>();
   const cutoffDay = recentCutoff(ctx.now);
-  for (const [id, rows] of mw.rows) {
-    for (const r of rows) {
-      if (r.date < cutoffDay) continue;
-      const e = marketById.get(r.id) ?? { probs: {}, expected: {}, picks: [], outcomes: {} };
-      e.probs[id] = r.blend;
-      (e.outcomes as Record<string, number>)[id] = r.y;
-      marketById.set(r.id, e);
-      const b = baselineById.get(r.id) ?? {};
-      b[id] = r.baseline;
-      baselineById.set(r.id, b);
-    }
-  }
-  for (const [id, e] of marketById) e.picks = marketPicks(e.probs, baselineById.get(id) ?? {}, marketReports);
+  const mw = walkForwardMarkets(matches, goals, { predictFrom: validationStart, testStart, keepFrom: cutoffDay, statConfig });
+  const marketReports = buildMarketReports(mw, testStart, tierFrom);
   const marketsFile: MarketsFile = {
     testStart,
     testEnd: report.testEnd,
     tierFrom,
-    markets: marketReports,
+    ladderDefs: LADDERS.map((l) => ({ id: l.id, stat: l.stat, side: l.side, lines: l.lines })),
+    singleDefs: SINGLES.map((sg) => ({ id: sg.id, group: sg.group, outcomes: sg.outcomes })),
+    ladders: marketReports.ladders,
+    singles: marketReports.singles,
     sources: MARKET_SOURCES,
-    unavailable: ["throwIns"],
+    unavailable: UNAVAILABLE_MARKETS,
     statConfig,
   };
+  const marketById = new Map<string, EventMarkets>();
+  for (const [id, r] of mw.recent) marketById.set(id, eventMarkets(r.forecast, marketsFile, { values: r.values, outcomes: r.outcomes }));
 
   const byId = new Map(matches.map((m) => [m.id, m]));
   const resultsById: SportOutput["resultsById"] = new Map();
@@ -277,11 +295,7 @@ export function runFootball(src: FootballInput, ctx: RunContext): SportOutput {
       ouOdds: f.ouOdds,
       referee: f.referee,
     });
-    const eventMarkets: EventMarkets = {
-      probs: mf.probs,
-      expected: mf.expected as Record<string, [number, number]>,
-      picks: marketPicks(mf.probs, mf.baseline, marketReports),
-    };
+    const fixtureMarkets = eventMarkets(mf, marketsFile);
     events.push({
       id: f.id,
       sport: "football",
@@ -303,10 +317,10 @@ export function runFootball(src: FootballInput, ctx: RunContext): SportOutput {
         formHome: wf.elo.form(f.league, f.home),
         formAway: wf.elo.form(f.league, f.away),
         expectedGoals: { home: grid.lambdaHome, away: grid.lambdaAway },
-        btts: mf.probs.btts?.[0] ?? grid.pBtts,
-        over25: mf.probs["goals_2.5"]?.[0] ?? grid.pOver25,
+        btts: mf.singles.btts?.[0] ?? grid.pBtts,
+        over25: mf.ladders["goals.total"]?.[2] ?? grid.pOver25,
         topScores: flat.slice(0, 5),
-        markets: eventMarkets,
+        markets: fixtureMarkets,
       },
       retrospective: false,
     });
