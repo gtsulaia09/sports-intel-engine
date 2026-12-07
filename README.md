@@ -1,6 +1,23 @@
-# Sports Intelligence
+<div align="center">
+
+# 📈 Sports Intelligence
+
+**Honest, backtested win probabilities for football, basketball and tennis, built only on free public data.**
+
+[![Live app](https://img.shields.io/badge/live%20app-open-0f172a?style=for-the-badge&logo=vercel&logoColor=white)](https://frontend-henna-rho-72.vercel.app)
+
+[![ci](https://github.com/gtsulaia09/sports-intel-engine/actions/workflows/ci.yml/badge.svg)](https://github.com/gtsulaia09/sports-intel-engine/actions/workflows/ci.yml)
+[![refresh-data](https://github.com/gtsulaia09/sports-intel-engine/actions/workflows/refresh-data.yml/badge.svg)](https://github.com/gtsulaia09/sports-intel-engine/actions/workflows/refresh-data.yml)
+![Next.js](https://img.shields.io/badge/Next.js-15-000000?logo=nextdotjs&logoColor=white)
+![TypeScript](https://img.shields.io/badge/TypeScript-strict-3178c6?logo=typescript&logoColor=white)
+![Models](https://img.shields.io/badge/models-Elo%20%C2%B7%20Dixon%E2%80%93Coles%20%C2%B7%20stacking-8b5cf6)
+![Not betting advice](https://img.shields.io/badge/research%20tool-not%20betting%20advice-f59e0b)
+
+⚽ 13 football leagues · 🏀 NBA, EuroLeague, EuroCup · 🎾 ATP / WTA
 
 [English](#english) · [ქართული](#ქართული)
+
+</div>
 
 ---
 
